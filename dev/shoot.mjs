@@ -51,6 +51,7 @@ const base = `http://127.0.0.1:${server.address().port}/index.html`;
 const sizes = [
 	{ name: "phone-folded", device: "phone", width: 390, height: 720, scale: 2 },
 	{ name: "phone-unfolded", device: "phone", width: 820, height: 580, scale: 2 },
+	{ name: "phone-landscape", device: "phone", width: 844, height: 390, scale: 2 },
 	{ name: "tablet", device: "tablet", width: 1024, height: 768, scale: 2 },
 	{ name: "desktop", device: "desktop", width: 1280, height: 800, scale: 1 },
 ];
@@ -170,6 +171,15 @@ const states = [
 		await p.waitForTimeout(400);
 	} },
 	// Settings tabs (the review page isn't shown).
+	// Narrow but roomy (phone landscape): the queue as a drawer, then pinned beside the page.
+	{ name: "queue-drawer", only: (s) => s.width >= 560 && s.width < 900, run: async (p) => {
+		await p.click(".pnr-queue-toggle"); await p.waitForTimeout(400);
+	} },
+	{ name: "queue-pinned", only: (s) => s.width >= 560 && s.width < 900, run: async (p) => {
+		await p.click(".pnr-queue-toggle"); await p.waitForTimeout(400);
+		await p.click(".pnr-queue-pin"); await p.waitForTimeout(400);
+	} },
+	{ name: "settings-page", query: "&settings=page", only: (s) => s.device === "desktop", run: async (p) => { await p.waitForTimeout(500); } },
 	{ name: "settings-extra", query: "&settings=extra", only: (s) => s.device !== "tablet", run: async (p) => { await p.waitForTimeout(500); } },
 	{ name: "settings-notes", query: "&settings=notes", only: (s) => s.device === "desktop", run: async (p) => { await p.waitForTimeout(500); } },
 	{ name: "scraps-pages-queue", layout: "pages", only: (s) => s.width < 900, run: async (p) => {

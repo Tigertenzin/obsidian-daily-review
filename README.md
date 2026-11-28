@@ -20,6 +20,9 @@ marks the note reviewed once you've dealt with them.
 - **A queue at a glance.** The notes still to review are listed beside the page, each
   showing how many open items it has left, and of which types. Notes for days that
   haven't come yet fold away under "Upcoming" (a setting decides whether they start open).
+  In panes narrower than a width you set (900 px by default), the queue opens from a
+  Queue button instead. To keep it beside the page anyway, for example on a phone in
+  landscape, pin it with the pin at the top of the queue (works in panes 560 px wide or more).
 - **Mark reviewed.** Sets the note's status field in its frontmatter, changing only that
   one line, and moves on to the next note. Press it twice (or Enter twice) to confirm:
   the first press starts a short countdown on the button. An Undo button appears for a

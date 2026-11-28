@@ -1,4 +1,5 @@
 import { AbstractInputSuggest, App, moment, PluginSettingTab, setIcon, Setting, TFolder } from "obsidian";
+import { MIN_PINNED_WIDTH, VIEW_TYPE } from "./view";
 import { compilePattern, dateFormats, extraLabel, matchExtraName } from "./core/extras";
 import { describeFormat } from "./core/queue";
 import { typeForHeading } from "./core/parse";
@@ -97,6 +98,15 @@ export class ReviewSettingTab extends PluginSettingTab {
 
 	private get s() {
 		return this.plugin.settings;
+	}
+
+	/** Width of the widest open review pane, or of the window when none is open. */
+	private paneWidth(): number {
+		let w = 0;
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+			w = Math.max(w, (leaf.view as { contentEl?: HTMLElement }).contentEl?.clientWidth ?? 0);
+		}
+		return w || window.innerWidth;
 	}
 
 	private save(rebuild = true) {
@@ -295,6 +305,26 @@ export class ReviewSettingTab extends PluginSettingTab {
 			.setDesc("Notes for days and periods that haven't started yet. When off, they're folded away under \"Upcoming\" at the end of the queue. Opening or folding \"Upcoming\" in the queue changes this too, so it's remembered.")
 			.addToggle((t) => t.setValue(this.s.showFuture).onChange((v) => {
 				this.s.showFuture = v;
+				this.save(false);
+			}));
+		new Setting(el)
+			.setName("Queue beside the page from")
+			.setDesc(`Pane width, in pixels, from which the queue sits to the right of the page (default 900). Narrower, it opens from the Queue button instead, unless you pin it with the pin at the top of the queue (from ${MIN_PINNED_WIDTH} px wide). This pane is ${this.paneWidth()} px wide.`)
+			.addText((t) => {
+				t.inputEl.type = "number";
+				t.inputEl.min = String(MIN_PINNED_WIDTH);
+				t.inputEl.step = "10";
+				t.setPlaceholder("900").setValue(String(this.s.queueSideWidth)).onChange((v) => {
+					const n = Number(v);
+					this.s.queueSideWidth = v.trim() && Number.isFinite(n) && n > 0 ? Math.round(n) : 900;
+					this.save(false);
+				});
+			});
+		new Setting(el)
+			.setName("Pin the queue")
+			.setDesc(`Keep the queue beside the page in panes narrower than the width above (but at least ${MIN_PINNED_WIDTH} px wide). Same as the pin at the top of the queue.`)
+			.addToggle((t) => t.setValue(this.s.queuePinned).onChange((v) => {
+				this.s.queuePinned = v;
 				this.save(false);
 			}));
 		new Setting(el)

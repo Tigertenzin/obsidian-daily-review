@@ -145,6 +145,10 @@ export interface Settings {
 	hideDailyNotes: boolean;
 	/** Fold a reviewed scrap down to its title bar (below the daily note). */
 	collapseReviewedScraps: boolean;
+	/** Pane width (px) from which the queue sits beside the page; narrower, it's a drawer. */
+	queueSideWidth: number;
+	/** View option: keep the queue beside the page even below queueSideWidth (when there's room). */
+	queuePinned: boolean;
 }
 
 export const OTHER_ID = "other";
@@ -212,6 +216,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	hiddenExtraFolders: [],
 	hideDailyNotes: false,
 	collapseReviewedScraps: true,
+	queueSideWidth: 900,
+	queuePinned: false,
 };
 
 /** Deep-ish merge of saved data over the defaults, so new settings get their default. */

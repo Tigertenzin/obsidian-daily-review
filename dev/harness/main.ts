@@ -130,6 +130,7 @@ const app: any = {
 	metadataCache: { getFileCache: (f: TFile) => (notes[f.path] ? cacheFor(notes[f.path]) : null) },
 	workspace: {
 		trigger: () => {},
+		getLeavesOfType: () => [],
 		openLinkText: async (l: string) => console.log("[open link]", l),
 		getLeaf: () => ({ openFile: async (f: TFile) => console.log("[open file]", f.path) }),
 	},

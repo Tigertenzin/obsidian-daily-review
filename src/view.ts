@@ -18,6 +18,8 @@ import type PeriodicNoteReviewPlugin from "./main";
 export const VIEW_TYPE = "periodic-note-review";
 
 const NARROW_WIDTH = 900;
+/** Below this pane width the queue is always a drawer, pinned or not: the page needs the room. */
+export const MIN_PINNED_WIDTH = 560;
 /** How long "Mark reviewed" waits for the second click or Enter. */
 const CONFIRM_MS = 4000;
 /** How long the Undo bar stays after marking a note reviewed. */
@@ -205,6 +207,7 @@ export class ReviewView extends ItemView {
 	private onStoreChanged(path: string | null) {
 		if (!this.topEl) return;
 		if (path === null) {
+			this.updateWidthClass();
 			// The page may have a new key (the layout changed, or a daily note appeared).
 			if (!this.current() && this.currentPath) this.currentPath = this.store.pageKeyFor(this.currentPath);
 			if (!this.current()) this.pickStartNote();
@@ -237,15 +240,29 @@ export class ReviewView extends ItemView {
 	// ---------------------------------------------------------------- layout
 
 	private updateWidthClass() {
-		const narrow = this.contentEl.clientWidth > 0 && this.contentEl.clientWidth < NARROW_WIDTH;
-		const changed = narrow !== this.contentEl.hasClass("is-narrow");
-		this.contentEl.toggleClass("is-narrow", narrow);
-		if (!narrow) this.setQueueOpen(false);
+		const root = this.contentEl;
+		const w = root.clientWidth;
+		const narrow = w > 0 && w < NARROW_WIDTH;
+		const beside = w === 0 || w >= this.settings.queueSideWidth;
+		const canPin = !beside && w >= MIN_PINNED_WIDTH;
+		const drawer = !beside && !(canPin && this.settings.queuePinned);
+		const changed = narrow !== root.hasClass("is-narrow") || drawer !== root.hasClass("is-drawer");
+		root.toggleClass("is-narrow", narrow);
+		root.toggleClass("is-drawer", drawer);
+		root.toggleClass("can-pin", canPin);
+		if (!drawer) this.setQueueOpen(false);
 		if (changed && this.topEl) {
 			this.filtersOpen = false;
 			this.renderTop();
 		}
 		this.updateBottomInset();
+	}
+
+	private async setQueuePinned(pinned: boolean) {
+		this.settings.queuePinned = pinned;
+		this.updateWidthClass();
+		this.renderQueue();
+		await this.plugin.saveViewOptions();
 	}
 
 	/**
@@ -272,7 +289,7 @@ export class ReviewView extends ItemView {
 	}
 
 	private queueVisible(): boolean {
-		return !this.contentEl.hasClass("is-narrow") || this.queueOpen;
+		return !this.contentEl.hasClass("is-drawer") || this.queueOpen;
 	}
 
 	/**
@@ -597,7 +614,10 @@ export class ReviewView extends ItemView {
 	/** The settings changed on another device (Obsidian Sync): take its view options and redraw. */
 	loadViewOptions() {
 		this.readViewOptions();
-		if (this.topEl) this.afterFilterChange();
+		if (this.topEl) {
+			this.updateWidthClass();
+			this.afterFilterChange();
+		}
 	}
 
 	/** Remember the filters in the settings file, so they carry across restarts and devices. */
@@ -685,6 +705,14 @@ export class ReviewView extends ItemView {
 
 		const head = el.createDiv({ cls: "pnr-queue-head" });
 		head.createSpan({ cls: "pnr-queue-title", text: "Queue" });
+		const pinned = this.settings.queuePinned;
+		const pin = head.createEl("button", {
+			cls: "pnr-queue-pin clickable-icon",
+			attr: { "aria-label": pinned ? "Unpin: open the queue from the Queue button" : "Pin the queue beside the page", "aria-pressed": String(pinned) },
+		});
+		pin.toggleClass("is-active", pinned);
+		setIcon(pin, pinned ? "pin-off" : "pin");
+		pin.addEventListener("click", () => void this.setQueuePinned(!this.settings.queuePinned));
 		const label = head.createEl("label", { cls: "pnr-show-reviewed" });
 		const cb = label.createEl("input", { type: "checkbox" });
 		cb.checked = this.settings.showReviewed;
@@ -854,7 +882,7 @@ export class ReviewView extends ItemView {
 		row.createDiv({ cls: "pnr-row-age", text: scrapPage ? "" : shortAge(e, today) });
 		const go = () => {
 			this.goTo(e.path);
-			if (this.contentEl.hasClass("is-narrow")) this.setQueueOpen(false);
+			if (this.contentEl.hasClass("is-drawer")) this.setQueueOpen(false);
 		};
 		row.addEventListener("click", go);
 		row.addEventListener("keydown", (evt) => {
