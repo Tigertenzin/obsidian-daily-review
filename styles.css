@@ -1166,7 +1166,16 @@
 .pnr-row-scrap-dot.is-pile {
 	color: inherit;
 }
-/* A reviewed scrap's icon fades; the row it's on may already be faded (Show reviewed). */
+/* A reviewed scrap's icon folds down to a bar as narrow as a tick, as tall as the note icon's
+   outline (20 of its 24 units, stroke included), and fades; the row it's on may already be
+   faded (Show reviewed). */
+.pnr-row-scrap-dot.is-reviewed {
+	width: 4px;
+	height: calc(13px * 20 / 24);
+	margin-inline: 1px;
+	border: 1.1px solid currentColor;
+	border-radius: 1.5px;
+}
 .pnr-row-scrap-dot.is-reviewed,
 .pnr-row-scrap-icon.is-reviewed {
 	opacity: 0.35;
@@ -1393,3 +1402,4 @@
 .pnr-scrap-sheet.is-collapsed .pnr-scrap-id {
 	align-self: center;
 }
+

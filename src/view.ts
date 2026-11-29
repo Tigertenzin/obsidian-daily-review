@@ -841,6 +841,12 @@ export class ReviewView extends ItemView {
 		});
 	}
 
+	/** A scrap's icon beside a day's ticks; a reviewed one folds down to a tick's size. */
+	private scrapQueueIcon(el: HTMLElement, reviewed: boolean) {
+		el.toggleClass("is-reviewed", reviewed);
+		if (!reviewed) setIcon(el, "sticky-note");
+	}
+
 	private renderRow(list: HTMLElement, e: QueueEntry, today: string): HTMLElement {
 		const row = list.createDiv({ cls: "pnr-row" });
 		row.setAttr("role", "button");
@@ -900,16 +906,14 @@ export class ReviewView extends ItemView {
 				const shown = e.scraps.slice(0, MAX_SCRAP_ICONS);
 				for (const x of shown) {
 					const icon = pile.createSpan({ cls: "pnr-row-scrap-dot" });
-					icon.toggleClass("is-reviewed", !x.needsReview);
 					icon.style.setProperty("--pnr-scrap-color", this.scrapColor(x));
-					setIcon(icon, "sticky-note");
+					this.scrapQueueIcon(icon, !x.needsReview);
 				}
 				if (e.scraps.length > shown.length) pile.createSpan({ text: `+${e.scraps.length - shown.length}` });
 			} else {
 				// One icon for them all: faded once every one is reviewed.
 				const icon = pile.createSpan({ cls: "pnr-row-scrap-dot is-pile" });
-				icon.toggleClass("is-reviewed", e.scraps.every((x) => !x.needsReview));
-				setIcon(icon, "sticky-note");
+				this.scrapQueueIcon(icon, e.scraps.every((x) => !x.needsReview));
 				if (e.scraps.length > 1) pile.createSpan({ text: String(e.scraps.length) });
 			}
 			pile.setAttr("aria-label", `${e.scraps.length} ${e.scraps.length === 1 ? "scrap" : "scraps"}`);
