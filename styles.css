@@ -1163,6 +1163,18 @@
 	width: 13px;
 	height: 13px;
 }
+.pnr-row-scrap-dot.is-pile {
+	color: inherit;
+}
+/* A reviewed scrap's icon fades; the row it's on may already be faded (Show reviewed). */
+.pnr-row-scrap-dot.is-reviewed,
+.pnr-row-scrap-icon.is-reviewed {
+	opacity: 0.35;
+}
+.pnr-row.is-reviewed .pnr-row-scrap-dot.is-reviewed,
+.pnr-row.is-reviewed .pnr-row-scrap-icon.is-reviewed {
+	opacity: 0.6;
+}
 /* The day above a scrap whose day has no daily note (scraps as their own pages). */
 .pnr-row-dayhead {
 	display: flex;

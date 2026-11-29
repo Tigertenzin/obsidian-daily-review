@@ -860,7 +860,9 @@ export class ReviewView extends ItemView {
 				const x = e.scraps[0];
 				row.addClass("is-scrap");
 				row.style.setProperty("--pnr-scrap-color", this.scrapColor(x));
-				setIcon(date.createSpan({ cls: "pnr-row-scrap-icon" }), "sticky-note");
+				const icon = date.createSpan({ cls: "pnr-row-scrap-icon" });
+				icon.toggleClass("is-reviewed", !x.needsReview);
+				setIcon(icon, "sticky-note");
 				date.createSpan({ cls: "pnr-row-scrap-title", text: this.scrapName(x) });
 				date.setAttr("aria-label", `${extraLabel(this.extraFolder(x.folderId) ?? this.missingFolder())}: ${x.title}`);
 				break;
@@ -898,12 +900,16 @@ export class ReviewView extends ItemView {
 				const shown = e.scraps.slice(0, MAX_SCRAP_ICONS);
 				for (const x of shown) {
 					const icon = pile.createSpan({ cls: "pnr-row-scrap-dot" });
+					icon.toggleClass("is-reviewed", !x.needsReview);
 					icon.style.setProperty("--pnr-scrap-color", this.scrapColor(x));
 					setIcon(icon, "sticky-note");
 				}
 				if (e.scraps.length > shown.length) pile.createSpan({ text: `+${e.scraps.length - shown.length}` });
 			} else {
-				setIcon(pile.createSpan(), "sticky-note");
+				// One icon for them all: faded once every one is reviewed.
+				const icon = pile.createSpan({ cls: "pnr-row-scrap-dot is-pile" });
+				icon.toggleClass("is-reviewed", e.scraps.every((x) => !x.needsReview));
+				setIcon(icon, "sticky-note");
 				if (e.scraps.length > 1) pile.createSpan({ text: String(e.scraps.length) });
 			}
 			pile.setAttr("aria-label", `${e.scraps.length} ${e.scraps.length === 1 ? "scrap" : "scraps"}`);

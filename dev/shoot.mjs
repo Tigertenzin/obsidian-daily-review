@@ -122,6 +122,17 @@ const states = [
 		if (await p.$(".pnr-view.is-narrow")) await p.click(".pnr-queue-toggle");
 		await p.waitForTimeout(300);
 	} },
+	// Reviewed scraps' icons faded, with reviewed rows shown: one icon per scrap, then own pages.
+	{ name: "scraps-queue-reviewed", query: "&pile=each", run: async (p) => {
+		if (await p.$(".pnr-view.is-narrow")) await p.click(".pnr-queue-toggle");
+		await p.evaluate(() => [...document.querySelectorAll(".pnr-queue input[type=checkbox]")][0]?.click());
+		await p.waitForTimeout(400);
+	} },
+	{ name: "scraps-pages-reviewed", layout: "pages", run: async (p) => {
+		if (await p.$(".pnr-view.is-narrow")) await p.click(".pnr-queue-toggle");
+		await p.evaluate(() => [...document.querySelectorAll(".pnr-queue input[type=checkbox]")][0]?.click());
+		await p.waitForTimeout(400);
+	} },
 	// One extra folder hidden (desktop: chips; narrow: the filter panel).
 	{ name: "scraps-folder-hidden", run: async (p) => {
 		if (await p.$(".pnr-view.is-narrow")) {
