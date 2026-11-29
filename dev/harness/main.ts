@@ -4,6 +4,7 @@
  *   device=phone|tablet|desktop   body classes Obsidian would set (phone adds the floating nav)
  *   theme=light|dark
  *   css=<name>                    also load dev/.local/themes/<name>.css (a community theme)
+ *   body=<a,b>                    extra body classes (a theme's Style Settings options)
  */
 import { parse as parseYaml } from "yaml";
 import { Events, installDomHelpers, moment, Platform, Scope, setIcon, TFile, TFolder } from "./obsidian-mock";
@@ -18,6 +19,7 @@ const params = new URLSearchParams(location.search);
 const device = params.get("device") ?? "desktop";
 const theme = params.get("theme") ?? "light";
 document.body.addClass(theme === "dark" ? "theme-dark" : "theme-light");
+for (const cls of (params.get("body") ?? "").split(",").filter(Boolean)) document.body.addClass(cls);
 const themeCss = params.get("css");
 if (themeCss) {
 	const link = document.head.createEl("link", { attr: { rel: "stylesheet", href: `themes/${themeCss}.css` } });
@@ -130,6 +132,7 @@ const app: any = {
 	metadataCache: { getFileCache: (f: TFile) => (notes[f.path] ? cacheFor(notes[f.path]) : null) },
 	workspace: {
 		trigger: () => {},
+		on: () => ({}),
 		getLeavesOfType: () => [],
 		openLinkText: async (l: string) => console.log("[open link]", l),
 		getLeaf: () => ({ openFile: async (f: TFile) => console.log("[open file]", f.path) }),
@@ -177,7 +180,7 @@ const plugin: any = {
 // ------------------------------------------------------------------ Obsidian-like page
 
 const appContainer = document.body.createDiv({ cls: "app-container" });
-const leafEl = appContainer.createDiv({ cls: "workspace-leaf mod-active" });
+const leafEl = appContainer.createDiv({ cls: "workspace-split mod-root" }).createDiv({ cls: "workspace-leaf mod-active" });
 const header = leafEl.createDiv({ cls: "view-header" });
 header.createDiv({ cls: "view-header-title-container" }).createDiv({ cls: "view-header-title", text: "Periodic Note Review" });
 const leafContent = leafEl.createDiv({ cls: "workspace-leaf-content", attr: { "data-type": "periodic-note-review" } });

@@ -2,6 +2,8 @@
 
 .pnr-view {
 	padding: 0 !important;
+	/* A theme's note pattern goes on the sheets only (see syncPagePattern), not behind the bars. */
+	background-image: none !important;
 	display: flex;
 	flex-direction: column;
 	height: 100%;
@@ -174,10 +176,19 @@
 
 /* ------------------------------------------------------------------ the sheet */
 
+/* Stand-ins for a note's reading and editing areas, only for reading the theme's pattern. */
+.pnr-view .pnr-pattern-probe {
+	display: none;
+}
+
 .pnr-sheet {
 	position: relative;
 	min-width: 0;
-	background: var(--background-primary);
+	background-color: var(--background-primary);
+	/* The theme's note background pattern, if it has one (see syncPagePattern). */
+	background-image: var(--pnr-page-pattern, none);
+	background-size: var(--pnr-page-pattern-size, auto);
+	background-position: var(--pnr-page-pattern-position, 0 0);
 	color: var(--text-normal);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-l);
@@ -1109,7 +1120,12 @@
 /* A scrap on a page of its own. */
 .pnr-sheet.is-scrap {
 	--pnr-scrap-color: var(--color-yellow);
-	background: color-mix(in srgb, var(--pnr-scrap-color) 7%, var(--background-primary));
+	/* The tint is a see-through layer over the theme's pattern, so it shows even when the
+	   pattern paints its own background colour. */
+	--pnr-scrap-tint: color-mix(in srgb, var(--pnr-scrap-color) 7%, transparent);
+	background-image: linear-gradient(var(--pnr-scrap-tint), var(--pnr-scrap-tint)), var(--pnr-page-pattern, none);
+	background-size: auto, var(--pnr-page-pattern-size, auto);
+	background-position: 0 0, var(--pnr-page-pattern-position, 0 0);
 	border-color: color-mix(in srgb, var(--pnr-scrap-color) 35%, var(--background-modifier-border));
 }
 .pnr-headline.pnr-scrap-headline {

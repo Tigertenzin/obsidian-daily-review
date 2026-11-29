@@ -7,6 +7,7 @@
  * dev/.local/shots/. Needs dev/.local/app.css: Obsidian's stylesheet, copied from the app
  * (it is not committed). Pass a filter to only run scenarios whose name contains it.
  * THEME=<name> also loads dev/.local/themes/<name>.css, a community theme's theme.css.
+ * BODY=<a,b> adds body classes (a theme's Style Settings options); DARK=1 uses the dark scheme.
  */
 import esbuild from "esbuild";
 import { createServer } from "node:http";
@@ -189,7 +190,9 @@ const states = [
 ];
 
 const filter = process.argv[2] ?? "";
-const themeQuery = process.env.THEME ? `&css=${encodeURIComponent(process.env.THEME)}` : "";
+const themeQuery = (process.env.THEME ? `&css=${encodeURIComponent(process.env.THEME)}` : "")
+	+ (process.env.BODY ? `&body=${encodeURIComponent(process.env.BODY)}` : "")
+	+ (process.env.DARK ? "&theme=dark" : "");
 const browser = await webkit.launch();
 const errors = [];
 for (const size of sizes) {

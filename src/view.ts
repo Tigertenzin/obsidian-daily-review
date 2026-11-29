@@ -117,6 +117,8 @@ export class ReviewView extends ItemView {
 		return "calendar-check";
 	}
 
+	private patternProbes: HTMLElement[] = [];
+
 	private get store() {
 		return this.plugin.store;
 	}
@@ -141,6 +143,14 @@ export class ReviewView extends ItemView {
 		this.register(() => ro.disconnect());
 		this.updateWidthClass();
 
+		// The theme's note background pattern (Primary's dot grid, say), carried onto the sheets.
+		this.syncPagePattern();
+		this.registerEvent(this.app.workspace.on("css-change", () => this.syncPagePattern()));
+		this.registerEvent(this.app.workspace.on("layout-change", () => this.syncPagePattern()));
+		const mo = new MutationObserver(() => this.syncPagePattern());
+		mo.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+		this.register(() => mo.disconnect());
+
 		this.registerSwipe(this.mainEl);
 		this.registerDomEvent(document, "pointerdown", (evt: PointerEvent) => {
 			if (!this.filtersOpen) return;
@@ -154,6 +164,39 @@ export class ReviewView extends ItemView {
 
 		if (this.store.ready) this.pickStartNote();
 		this.renderAll();
+	}
+
+	/**
+	 * Themes draw a note background pattern (a dot or line grid, say) as a background image on
+	 * one of the surfaces a note sits on: the pane (.view-content), or the reading / editing
+	 * area inside it. This view's own root is a .view-content, but it keeps no pattern (the
+	 * filter bar would show it); hidden stand-ins for those surfaces let the theme's own rules
+	 * apply, and whichever carries an image is copied into variables the sheets layer over
+	 * their own colours.
+	 */
+	private syncPagePattern() {
+		const root = this.contentEl;
+		if (!this.patternProbes.length) {
+			const probe = (outer: string, inner?: string) => {
+				const el = root.createDiv({ cls: `pnr-pattern-probe ${outer}` });
+				return inner ? el.createDiv({ cls: inner }) : el;
+			};
+			this.patternProbes = [
+				probe("view-content"),
+				probe("markdown-reading-view", "markdown-preview-view markdown-rendered"),
+				probe("markdown-source-view mod-cm6", "cm-scroller"),
+			];
+		}
+		for (const el of this.patternProbes) {
+			const cs = getComputedStyle(el);
+			if (cs.backgroundImage && cs.backgroundImage !== "none") {
+				root.style.setProperty("--pnr-page-pattern", cs.backgroundImage);
+				root.style.setProperty("--pnr-page-pattern-size", cs.backgroundSize);
+				root.style.setProperty("--pnr-page-pattern-position", cs.backgroundPosition);
+				return;
+			}
+		}
+		for (const v of ["", "-size", "-position"]) root.style.removeProperty(`--pnr-page-pattern${v}`);
 	}
 
 	async onClose() {

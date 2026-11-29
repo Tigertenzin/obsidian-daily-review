@@ -48,6 +48,9 @@ marks the note reviewed once you've dealt with them.
 - **Keyboard and touch.** `←`/`→` move through the queue on desktop, `u` undoes the last Mark reviewed; swipe left and right
   on mobile. An "Open note" button opens the note in the normal editor. Every action is
   also a command, so it can be given a hotkey.
+- **Follows your theme's note background.** If the theme draws a pattern behind notes (a
+  dot or line grid, for example), the review page's sheets get it too, over their own
+  colours; the bars and queue stay plain.
 
 Start it from the command palette with **Periodic Note Review: Open daily review**.
 
