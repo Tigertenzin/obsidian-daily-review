@@ -162,3 +162,24 @@ describe("title heading", () => {
 		expect(analyzeNote("# Something else\n\ntext\n", "2026-11 Nov", S).renderText).toContain("Something else");
 	});
 });
+
+describe("hidden callouts", () => {
+	const H = { ...S, hiddenCalloutTypes: ["Jump"] };
+	it("leaves a hidden callout type off the page, with what's inside it", () => {
+		const n = "> [!jump]- Go\n> [[Yesterday]] | [[Tomorrow]]\n> - [ ] inside\n\n> [!note]\n> kept\n## Log\n- [ ] shown\n";
+		const a = analyzeNote(n, "t", H);
+		expect(a.renderText).not.toContain("Yesterday");
+		expect(a.renderText).not.toContain("[!jump]");
+		expect(a.renderText).toContain("kept");
+		expect(a.renderedItems.map((i) => i.text)).toEqual(["shown"]);
+		expect(a.open).toBe(1);
+	});
+	it("ends at the first line quoted less deeply", () => {
+		const n = "> outer\n> > [!JUMP]\n> > nav\n> after\n";
+		const a = analyzeNote(n, "t", H);
+		expect(a.renderText).toBe("> outer\n\n\n> after\n");
+	});
+	it("hides nothing when no types are set", () => {
+		expect(analyzeNote("> [!jump]\n> nav\n", "t", S).renderText).toContain("nav");
+	});
+});

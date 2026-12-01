@@ -287,6 +287,13 @@ export class ReviewSettingTab extends PluginSettingTab {
 				this.save();
 			}));
 		new Setting(el)
+			.setName("Hidden callout types")
+			.setDesc("Callouts of these types, such as jump for > [!jump], are left off the page with everything inside them. Separate with commas.")
+			.addText((t) => t.setValue(listText(this.s.hiddenCalloutTypes)).onChange((v) => {
+				this.s.hiddenCalloutTypes = parseList(v);
+				this.save();
+			}));
+		new Setting(el)
 			.setName("Hide the navigation line")
 			.setDesc("A line that starts with ◀ or ← and ends with ▶ or →, such as previous/next links.")
 			.addToggle((t) => t.setValue(this.s.hideNavLine).onChange((v) => {

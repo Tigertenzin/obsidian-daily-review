@@ -47,6 +47,7 @@ export interface NoteAnalysis {
 const FENCE_RE = /^((?:[ \t]*>)*)[ \t]{0,3}(`{3,}|~{3,})[ \t]*([^`\s]*)/;
 const HEADING_RE = /^[ \t]{0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
 const ITEM_RE = /^((?:[ \t]*>)*[ \t]*)(?:[-*+]|\d+[.)])[ \t]+\[(.)\](?:[ \t]+(.*))?$/;
+const CALLOUT_RE = /^((?:[ \t]*>)+)[ \t]*\[!([^\]]+)\][-+]?/;
 const HR_RE = /^[ \t]{0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const NAV_START = /^[◀◁⬅←]/;
 const NAV_END = /[▶▷➡→]$/;
@@ -153,6 +154,7 @@ export function analyzeNote(
 	const hidden = new Array<boolean>(lines.length).fill(false);
 	const inCode = new Array<boolean>(lines.length).fill(false);
 	const hiddenLangs = new Set(settings.hiddenBlockLanguages.map((l) => l.trim().toLowerCase()));
+	const hiddenCallouts = new Set((settings.hiddenCalloutTypes ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean));
 	const taskRe = taskTagRegExp(settings.taskTag);
 
 	let i = 0;
@@ -200,6 +202,24 @@ export function analyzeNote(
 			hidden[j] = true;
 		}
 		if (marks % 2 === 1) inComment = !inComment;
+	}
+
+	// Hidden callouts: the `> [!type]` line and every following line quoted at least as deep
+	if (hiddenCallouts.size > 0) {
+		for (let j = i; j < lines.length; j++) {
+			if (hidden[j] || inCode[j]) continue;
+			const c = lines[j].match(CALLOUT_RE);
+			if (!c || !hiddenCallouts.has(c[2].trim().toLowerCase())) continue;
+			const depth = (c[1].match(/>/g) ?? []).length;
+			let end = j;
+			for (let k = j + 1; k < lines.length; k++) {
+				const q = lines[k].match(/^(?:[ \t]*>)+/);
+				if (!q || (q[0].match(/>/g) ?? []).length < depth) break;
+				end = k;
+			}
+			for (let k = j; k <= end; k++) hidden[k] = true;
+			j = end;
+		}
 	}
 
 	// Headings

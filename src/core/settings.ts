@@ -109,6 +109,8 @@ export interface Settings {
 	unknownMarks: UnknownMarks;
 	taskTag: string;
 	hiddenBlockLanguages: string[];
+	/** Callout types (`> [!type]`) left off the page, with everything inside them. */
+	hiddenCalloutTypes: string[];
 	hideNavLine: boolean;
 	hideTitleHeading: boolean;
 	highlightStyle: HighlightStyle;
@@ -196,6 +198,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	unknownMarks: "ignore",
 	taskTag: "#task",
 	hiddenBlockLanguages: ["tasks", "dataview", "dataviewjs"],
+	hiddenCalloutTypes: [],
 	hideNavLine: true,
 	hideTitleHeading: true,
 	highlightStyle: "tint",

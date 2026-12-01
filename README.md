@@ -93,7 +93,8 @@ has `reviewed: true`. Every part of that can be changed:
   scraps sit below the daily note or get their own pages is a setting, and the command
   **Show extra notes below the daily note or as their own pages** switches it.
 - **The page:** how open items are highlighted (tint, bar, checkbox or nothing), which
-  code block languages to hide (queries like `tasks` and `dataview`), and whether
+  code block languages to hide (queries like `tasks` and `dataview`), which callout
+  types to hide (say `jump` for a `> [!jump]` block of navigation buttons), and whether
   checkboxes can be ticked from the page. Items carrying the task tag are toggled through
   the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) plugin when it's
   installed, so its done dates and recurrence apply.
