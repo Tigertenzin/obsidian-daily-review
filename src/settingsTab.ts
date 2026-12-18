@@ -307,6 +307,13 @@ export class ReviewSettingTab extends PluginSettingTab {
 		heightSetting("Banner height on desktop", "In pixels (default 160). The image is cropped to fill it.", "bannerHeight", 160);
 		heightSetting("Banner height on phone and tablet", "In pixels (default 120).", "bannerHeightMobile", 120);
 		new Setting(el)
+			.setName("Banner on a reviewed daily note's day")
+			.setDesc("When the daily note is reviewed and left off the page while its day's scraps are still to review, show its banner anyway.")
+			.addToggle((t) => t.setValue(this.s.bannerOnReviewedNote).onChange((v) => {
+				this.s.bannerOnReviewedNote = v;
+				this.save(false);
+			}));
+		new Setting(el)
 			.setName("Banner bottom edge")
 			.addDropdown((d) => d
 				.addOptions({ fade: "Fade into the page", cut: "Cut straight across" })
@@ -322,6 +329,13 @@ export class ReviewSettingTab extends PluginSettingTab {
 			.setDesc("A shape from a CSS snippet, at the top right of a periodic note's page, which the note's cssclasses can change (such as a crest snippet's crest classes). Nothing shows when the property below isn't set.")
 			.addToggle((t) => t.setValue(this.s.showEmblem).onChange((v) => {
 				this.s.showEmblem = v;
+				this.save(false);
+			}));
+		new Setting(el)
+			.setName("Emblem on a reviewed daily note's day")
+			.setDesc("Likewise, show the daily note's emblem when the note is left off the page for its scraps.")
+			.addToggle((t) => t.setValue(this.s.emblemOnReviewedNote).onChange((v) => {
+				this.s.emblemOnReviewedNote = v;
 				this.save(false);
 			}));
 		new Setting(el)

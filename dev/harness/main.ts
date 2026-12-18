@@ -45,7 +45,7 @@ const D = "YYYY-MM-DD";
 const today = moment().startOf("day");
 const notes: Record<string, string> = {};
 /** Days whose note has a banner and an emblem class (see index.html). */
-const DRESSED = new Set([1, 12]);
+const DRESSED = new Set([1, 4, 12]);
 function daily(daysAgo: number, body: string, reviewed = false) {
 	const d = today.clone().subtract(daysAgo, "days");
 	const dress = DRESSED.has(daysAgo) ? "banner: \"[[banner.svg]]\"\ncssclasses:\n  - crest-star\n" : "";

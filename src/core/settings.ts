@@ -172,6 +172,10 @@ export interface Settings {
 	bannerEdge: "fade" | "cut";
 	/** Which kinds of note show their banner. */
 	bannerKinds: Record<Kind, boolean>;
+	/** Show the daily note's banner when the note is reviewed and folded away for its day's scraps. */
+	bannerOnReviewedNote: boolean;
+	/** Same, for the emblem. */
+	emblemOnReviewedNote: boolean;
 }
 
 export const OTHER_ID = "other";
@@ -251,6 +255,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	bannerHeightMobile: 120,
 	bannerEdge: "fade",
 	bannerKinds: { daily: true, weekly: true, monthly: true, quarterly: true, yearly: true },
+	bannerOnReviewedNote: true,
+	emblemOnReviewedNote: true,
 };
 
 /** Deep-ish merge of saved data over the defaults, so new settings get their default. */

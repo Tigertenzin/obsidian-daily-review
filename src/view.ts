@@ -1069,13 +1069,18 @@ export class ReviewView extends ItemView {
 
 		const withNote = members[0]?.scrap === null;
 		const sheet = createDiv({ cls: "pnr-sheet" });
-		if (withNote) {
-			const fm = this.app.metadataCache.getFileCache(sections[0].file)?.frontmatter;
+		// The day's note dresses the page: shown, or folded away (reviewed) while its scraps wait.
+		const hiddenFile = hideNote && e.note ? this.fileAt(e.note.path) : null;
+		const showBanner = withNote || (!!hiddenFile && this.settings.bannerOnReviewedNote);
+		const showEmblem = withNote || (!!hiddenFile && this.settings.emblemOnReviewedNote);
+		const dressFile = withNote ? sections[0].file : showBanner || showEmblem ? hiddenFile : null;
+		if (dressFile) {
+			const fm = this.app.metadataCache.getFileCache(dressFile)?.frontmatter;
 			const cssclasses = fm?.cssclasses;
 			const extra = Array.isArray(cssclasses) ? cssclasses : typeof cssclasses === "string" ? cssclasses.split(/[\s,]+/) : [];
 			for (const c of extra) if (typeof c === "string" && c) sheet.addClass(c);
-			if (this.settings.bannerKinds[e.kind] && this.settings.bannerField.trim()) {
-				const src = this.bannerSrc(fm?.[this.settings.bannerField.trim()], sections[0].file.path);
+			if (showBanner && this.settings.bannerKinds[e.kind] && this.settings.bannerField.trim()) {
+				const src = this.bannerSrc(fm?.[this.settings.bannerField.trim()], dressFile.path);
 				if (src) this.renderBanner(sheet, src);
 			}
 		}
@@ -1085,7 +1090,7 @@ export class ReviewView extends ItemView {
 			sheet.style.setProperty("--pnr-scrap-color", this.scrapColor(e.scraps[0]));
 		}
 
-		this.renderMasthead(sheet, e, withNote);
+		this.renderMasthead(sheet, e, !!dressFile && showEmblem);
 		this.renderSummary(sheet, sections.filter((x) => x.counted).map((x) => x.analysis));
 
 		const component = new Component();
@@ -1220,11 +1225,11 @@ export class ReviewView extends ItemView {
 		});
 	}
 
-	private renderMasthead(sheet: HTMLElement, e: QueueEntry, withNote: boolean) {
+	private renderMasthead(sheet: HTMLElement, e: QueueEntry, emblem: boolean) {
 		const m = mastheadFor(e, this.settings);
 		const head = sheet.createDiv({ cls: "pnr-masthead" });
 		const maskVar = cssVarName(this.settings.emblemMaskVar);
-		if (withNote && this.settings.showEmblem && maskVar) {
+		if (emblem && this.settings.showEmblem && maskVar) {
 			head.addClass("has-emblem");
 			head.style.setProperty("--pnr-emblem-scale", String(this.settings.emblemScale));
 			const emblem = head.createDiv({ cls: "pnr-emblem", attr: { "aria-hidden": "true", "data-mask-var": maskVar } });
