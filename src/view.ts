@@ -1,9 +1,10 @@
 import {
-	Component, ItemView, Keymap, MarkdownRenderer, moment, Notice, Scope, setIcon, TFile, WorkspaceLeaf,
+	Component, ItemView, Keymap, MarkdownRenderer, moment, normalizePath, Notice, Platform, Scope, setIcon, TFile, WorkspaceLeaf,
 } from "obsidian";
 import {
 	analyzeNote, domainLabel, firstLinkDomain, Item, NoteAnalysis, typeForHeading, withMark,
 } from "./core/parse";
+import { cssVarName, parseBanner, resolveRelative } from "./core/banner";
 import { ExtraEntry, extraLabel, extraStatusField } from "./core/extras";
 import { daysAgo } from "./core/periods";
 import {
@@ -1069,9 +1070,14 @@ export class ReviewView extends ItemView {
 		const withNote = members[0]?.scrap === null;
 		const sheet = createDiv({ cls: "pnr-sheet" });
 		if (withNote) {
-			const cssclasses = this.app.metadataCache.getFileCache(sections[0].file)?.frontmatter?.cssclasses;
+			const fm = this.app.metadataCache.getFileCache(sections[0].file)?.frontmatter;
+			const cssclasses = fm?.cssclasses;
 			const extra = Array.isArray(cssclasses) ? cssclasses : typeof cssclasses === "string" ? cssclasses.split(/[\s,]+/) : [];
 			for (const c of extra) if (typeof c === "string" && c) sheet.addClass(c);
+			if (this.settings.bannerKinds[e.kind] && this.settings.bannerField.trim()) {
+				const src = this.bannerSrc(fm?.[this.settings.bannerField.trim()], sections[0].file.path);
+				if (src) this.renderBanner(sheet, src);
+			}
 		}
 		const scrapPage = this.isScrapPage(e);
 		if (scrapPage) {
@@ -1079,7 +1085,7 @@ export class ReviewView extends ItemView {
 			sheet.style.setProperty("--pnr-scrap-color", this.scrapColor(e.scraps[0]));
 		}
 
-		this.renderMasthead(sheet, e);
+		this.renderMasthead(sheet, e, withNote);
 		this.renderSummary(sheet, sections.filter((x) => x.counted).map((x) => x.analysis));
 
 		const component = new Component();
@@ -1179,6 +1185,7 @@ export class ReviewView extends ItemView {
 		this.sections = sections;
 		this.sheetEl.empty();
 		this.sheetEl.appendChild(sheet);
+		this.checkEmblem(sheet);
 		for (const x of extraSheets) this.sheetEl.appendChild(x);
 		this.renderActions();
 		sections.forEach((sec, i) => this.decorate(bodies[i], sec, sheet));
@@ -1188,9 +1195,43 @@ export class ReviewView extends ItemView {
 		}
 	}
 
-	private renderMasthead(sheet: HTMLElement, e: QueueEntry) {
+	/** The image a note's banner property points to, as a URL the page can load. */
+	private bannerSrc(value: unknown, notePath: string): string | null {
+		const target = parseBanner(value);
+		if (!target) return null;
+		if ("url" in target) return target.url;
+		const rel = resolveRelative(target.link, notePath);
+		const file = (rel !== null ? this.app.vault.getAbstractFileByPath(normalizePath(rel)) : null)
+			?? this.app.metadataCache.getFirstLinkpathDest(target.link, notePath)
+			?? this.app.vault.getAbstractFileByPath(normalizePath(target.link));
+		return file instanceof TFile ? this.app.vault.getResourcePath(file) : null;
+	}
+
+	private renderBanner(sheet: HTMLElement, src: string) {
+		sheet.addClass("has-banner");
+		const banner = sheet.createDiv({ cls: "pnr-banner" });
+		banner.toggleClass("is-faded", this.settings.bannerEdge === "fade");
+		const height = Platform.isMobile ? this.settings.bannerHeightMobile : this.settings.bannerHeight;
+		banner.style.setProperty("--pnr-banner-height", `${height}px`);
+		const img = banner.createEl("img", { attr: { src, alt: "", draggable: "false" } });
+		img.addEventListener("error", () => {
+			banner.remove();
+			sheet.removeClass("has-banner");
+		});
+	}
+
+	private renderMasthead(sheet: HTMLElement, e: QueueEntry, withNote: boolean) {
 		const m = mastheadFor(e, this.settings);
 		const head = sheet.createDiv({ cls: "pnr-masthead" });
+		const maskVar = cssVarName(this.settings.emblemMaskVar);
+		if (withNote && this.settings.showEmblem && maskVar) {
+			head.addClass("has-emblem");
+			head.style.setProperty("--pnr-emblem-scale", String(this.settings.emblemScale));
+			const emblem = head.createDiv({ cls: "pnr-emblem", attr: { "aria-hidden": "true", "data-mask-var": maskVar } });
+			emblem.style.setProperty("--pnr-emblem-mask", `var(${maskVar})`);
+			const colorVar = cssVarName(this.settings.emblemColorVar);
+			if (colorVar) emblem.style.setProperty("--pnr-emblem-color", `var(${colorVar}, var(--text-accent))`);
+		}
 		if (this.isScrapPage(e)) {
 			const x = e.scraps[0];
 			const folder = this.extraFolder(x.folderId) ?? this.missingFolder();
@@ -1213,6 +1254,18 @@ export class ReviewView extends ItemView {
 		}
 		if (!e.needsReview) meta.createSpan({ cls: "pnr-reviewed-pill", text: "Reviewed" });
 		else if (!isPast(e, this.store.today)) meta.createSpan({ cls: "pnr-progress-pill", text: "In progress" });
+	}
+
+	/** Drop the emblem when its mask property isn't set for this note (no snippet, no crest). */
+	private checkEmblem(sheet: HTMLElement) {
+		const emblem = sheet.querySelector<HTMLElement>(".pnr-emblem");
+		if (!emblem) return;
+		const maskVar = emblem.getAttr("data-mask-var") ?? "";
+		const value = getComputedStyle(emblem).getPropertyValue(maskVar).trim();
+		if (!value || value === "none" || value === "initial") {
+			emblem.parentElement?.removeClass("has-emblem");
+			emblem.remove();
+		}
 	}
 
 	/** Type chips and totals for the notes on the page that count. */

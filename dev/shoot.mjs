@@ -35,8 +35,9 @@ await esbuild.build({
 });
 copyFileSync(join(root, "dev/harness/index.html"), join(out, "index.html"));
 copyFileSync(join(root, "styles.css"), join(out, "styles.css"));
+copyFileSync(join(root, "dev/harness/banner.svg"), join(out, "banner.svg"));
 
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 const server = createServer((req, res) => {
 	const path = join(out, decodeURIComponent(new URL(req.url, "http://x").pathname));
 	if (!path.startsWith(out) || !existsSync(path)) {

@@ -44,10 +44,13 @@ if (device === "tablet") {
 const D = "YYYY-MM-DD";
 const today = moment().startOf("day");
 const notes: Record<string, string> = {};
+/** Days whose note has a banner and an emblem class (see index.html). */
+const DRESSED = new Set([1, 12]);
 function daily(daysAgo: number, body: string, reviewed = false) {
 	const d = today.clone().subtract(daysAgo, "days");
+	const dress = DRESSED.has(daysAgo) ? "banner: \"[[banner.svg]]\"\ncssclasses:\n  - crest-star\n" : "";
 	notes[`Journal/${d.format("YYYY-MM-DD ddd")}.md`] =
-		`---\ntags:\n  - journal\nreviewed: ${reviewed}\n---\n\n# ${d.format("YYYY-MM-DD ddd")}\n\n` +
+		`---\ntags:\n  - journal\nreviewed: ${reviewed}\n${dress}---\n\n# ${d.format("YYYY-MM-DD ddd")}\n\n` +
 		`[[${d.clone().subtract(1, "day").format("YYYY-MM-DD ddd")}|◀︎ Prev]] | [[${d.clone().add(1, "day").format("YYYY-MM-DD ddd")}|Next ▶︎]]\n\n` +
 		"## Tasks\n```tasks\nnot done\n```\n----\n" + body;
 }
@@ -123,13 +126,18 @@ const app: any = {
 			.map((p) => new TFolder(p)),
 		getAbstractFileByPath: (p: string) => files.get(p) ?? null,
 		cachedRead: async (f: TFile) => notes[f.path],
+		getResourcePath: (f: TFile) => f.path,
 		process: async (f: TFile, fn: (s: string) => string) => {
 			notes[f.path] = fn(notes[f.path]);
 			setTimeout(() => metadataEvents.trigger("changed", f, notes[f.path]), 30);
 			return notes[f.path];
 		},
 	},
-	metadataCache: { getFileCache: (f: TFile) => (notes[f.path] ? cacheFor(notes[f.path]) : null) },
+	metadataCache: {
+		getFileCache: (f: TFile) => (notes[f.path] ? cacheFor(notes[f.path]) : null),
+		// The only non-note file: the example banner.
+		getFirstLinkpathDest: (link: string) => (link === "banner.svg" ? new TFile("banner.svg") : null),
+	},
 	workspace: {
 		trigger: () => {},
 		on: () => ({}),
@@ -144,6 +152,8 @@ const settings = mergeSettings({ folder: "Journal", membershipTag: "journal", ti
 settings.kinds.daily.titleFormat = "YYYY-MM-DD ddd";
 settings.kinds.monthly.titleFormat = "YYYY-MM MMM";
 settings.kinds.quarterly.enabled = false;
+settings.emblemMaskVar = "--demo-emblem";
+settings.emblemColorVar = "";
 settings.kinds.yearly.titleFormat = "[Year ]YYYY";
 settings.itemTypes = [
 	{ id: "work", label: "Work", color: "#e5484d", headings: ["work log"], match: "contains", enabled: true, domainLabels: {} },

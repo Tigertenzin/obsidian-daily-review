@@ -151,6 +151,27 @@ export interface Settings {
 	queueSideWidth: number;
 	/** View option: keep the queue beside the page even below queueSideWidth (when there's room). */
 	queuePinned: boolean;
+	/**
+	 * Show an emblem at the top right of a periodic note's page: a shape from a CSS custom
+	 * property (a mask image) that the note's cssclasses can change, such as a divider crest.
+	 */
+	showEmblem: boolean;
+	/** CSS custom property holding the emblem's mask image, e.g. `--hr-crest-mask`. */
+	emblemMaskVar: string;
+	/** CSS custom property holding the emblem's colour. Empty = the accent colour. */
+	emblemColorVar: string;
+	/** Emblem size, as a multiple of the page title's font size. */
+	emblemScale: number;
+	/** Frontmatter property holding a note's banner image. */
+	bannerField: string;
+	/** Banner height in pixels on desktop. */
+	bannerHeight: number;
+	/** Banner height in pixels on phones and tablets. */
+	bannerHeightMobile: number;
+	/** The banner's bottom edge: faded into the page or cut straight. */
+	bannerEdge: "fade" | "cut";
+	/** Which kinds of note show their banner. */
+	bannerKinds: Record<Kind, boolean>;
 }
 
 export const OTHER_ID = "other";
@@ -221,6 +242,15 @@ export const DEFAULT_SETTINGS: Settings = {
 	collapseReviewedScraps: true,
 	queueSideWidth: 900,
 	queuePinned: false,
+	showEmblem: true,
+	emblemMaskVar: "--hr-crest-mask",
+	emblemColorVar: "--hr-crest-color",
+	emblemScale: 2.3,
+	bannerField: "banner",
+	bannerHeight: 160,
+	bannerHeightMobile: 120,
+	bannerEdge: "fade",
+	bannerKinds: { daily: true, weekly: true, monthly: true, quarterly: true, yearly: true },
 };
 
 /** Deep-ish merge of saved data over the defaults, so new settings get their default. */
@@ -231,6 +261,7 @@ export function mergeSettings(saved: Partial<Settings> | null | undefined): Sett
 	out.kinds = { ...d.kinds };
 	for (const k of KINDS) out.kinds[k] = { ...d.kinds[k], ...(saved.kinds?.[k] ?? {}) };
 	out.other = { ...d.other, ...(saved.other ?? {}) };
+	out.bannerKinds = { ...d.bannerKinds, ...(saved.bannerKinds ?? {}) };
 	if (Array.isArray(saved.itemTypes)) {
 		out.itemTypes = saved.itemTypes.map((t) => ({
 			id: t.id, label: t.label ?? t.id, color: t.color ?? "", headings: t.headings ?? [],

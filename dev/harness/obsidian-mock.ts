@@ -9,6 +9,10 @@ import * as lucide from "lucide";
 
 export const moment = momentLib;
 
+export function normalizePath(p: string): string {
+	return p.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\/|\/$/g, "");
+}
+
 // ------------------------------------------------------------------ DOM helpers Obsidian adds
 
 type ElOpts = string | { cls?: string | string[]; text?: string; attr?: Record<string, string>; type?: string; value?: string; href?: string };

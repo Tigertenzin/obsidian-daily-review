@@ -192,14 +192,62 @@
 	color: var(--text-normal);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-l);
-	padding: var(--size-4-8) var(--size-4-12) var(--size-4-12);
+	--pnr-sheet-pad-top: var(--size-4-8);
+	--pnr-sheet-pad-x: var(--size-4-12);
+	padding: var(--pnr-sheet-pad-top) var(--pnr-sheet-pad-x) var(--size-4-12);
 	overflow-wrap: anywhere;
 	font-family: var(--font-text);
 	font-size: var(--font-text-size);
 	line-height: var(--line-height-normal);
 }
 .pnr-masthead {
+	position: relative;
 	margin-bottom: var(--size-4-4);
+}
+
+/* The note's banner image, edge to edge across the top of the sheet. */
+.pnr-banner {
+	height: var(--pnr-banner-height, 160px);
+	margin: calc(-1 * var(--pnr-sheet-pad-top)) calc(-1 * var(--pnr-sheet-pad-x)) var(--size-4-5);
+	border-radius: calc(var(--radius-l) - 1px) calc(var(--radius-l) - 1px) 0 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+.pnr-banner img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	object-fit: cover;
+	object-position: center;
+	border-radius: 0;
+	user-select: none;
+}
+.pnr-banner.is-faded {
+	-webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent);
+	mask-image: linear-gradient(to bottom, #000 45%, transparent);
+	/* Faded, the page's top edge comes up under the image. */
+	margin-bottom: calc(var(--size-4-5) - min(32px, var(--pnr-banner-height, 160px) / 4));
+}
+
+/* The note's emblem (e.g. its divider crest), at the right of the masthead. */
+.pnr-masthead.has-emblem {
+	/* A multiple of the title's size (the same font size as the title's own calc). */
+	--pnr-emblem-size: calc(var(--pnr-emblem-scale, 2.3) * var(--inline-title-size, var(--h1-size)));
+	padding-right: calc(var(--pnr-emblem-size) + var(--size-4-6));
+}
+.pnr-emblem {
+	position: absolute;
+	right: var(--size-4-2);
+	top: 50%;
+	width: var(--pnr-emblem-size);
+	height: var(--pnr-emblem-size);
+	transform: translateY(-50%);
+	background: var(--pnr-emblem-color, var(--text-accent));
+	-webkit-mask: var(--pnr-emblem-mask) center / contain no-repeat;
+	mask: var(--pnr-emblem-mask) center / contain no-repeat;
+	filter: drop-shadow(0 0 3px color-mix(in srgb, var(--pnr-emblem-color, var(--text-accent)) 50%, transparent));
+	pointer-events: none;
 }
 .pnr-kicker {
 	color: var(--text-muted);
@@ -872,7 +920,15 @@
 	padding: var(--size-4-3) var(--size-4-2) 0;
 }
 .pnr-view.is-narrow .pnr-sheet {
-	padding: var(--size-4-5) var(--size-4-4) var(--size-4-8);
+	--pnr-sheet-pad-top: var(--size-4-5);
+	--pnr-sheet-pad-x: var(--size-4-4);
+	padding: var(--pnr-sheet-pad-top) var(--pnr-sheet-pad-x) var(--size-4-8);
+}
+.pnr-view.is-narrow .pnr-masthead.has-emblem {
+	padding-right: calc(var(--pnr-emblem-size) + var(--size-4-3));
+}
+.pnr-view.is-narrow .pnr-emblem {
+	right: 0;
 }
 /* Pinned beside the page in a narrow pane: a slimmer queue. */
 .pnr-view.can-pin:not(.is-drawer) {
@@ -1403,3 +1459,24 @@
 	align-self: center;
 }
 
+
+/* Settings: a row of small labelled checkboxes. */
+.pnr-settings .setting-item-control:has(.pnr-inline-check) {
+	flex-wrap: wrap;
+	justify-content: flex-start;
+	gap: var(--size-4-1) var(--size-4-3);
+}
+.pnr-inline-check {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	font-size: var(--font-ui-small);
+	white-space: nowrap;
+}
+.pnr-settings .pnr-inline-check input[type="checkbox"] {
+	flex: none;
+	width: var(--checkbox-size, 15px);
+	min-width: 0;
+	height: var(--checkbox-size, 15px);
+	margin: 0;
+}

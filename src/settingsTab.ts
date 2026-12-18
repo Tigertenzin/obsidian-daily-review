@@ -268,6 +268,89 @@ export class ReviewSettingTab extends PluginSettingTab {
 			}));
 	}
 
+	/** Banner images and the emblem at the top of a periodic note's page. */
+	private renderLookSettings(el: HTMLElement) {
+		new Setting(el).setName("Banner images").setHeading();
+		new Setting(el)
+			.setName("Banner property")
+			.setDesc("Frontmatter property holding a note's banner: a vault path, a [[link]] or ![[embed]] to an image, or a web address. Leave empty for no banners.")
+			.addText((t) => t.setPlaceholder("banner").setValue(this.s.bannerField).onChange((v) => {
+				this.s.bannerField = v.trim();
+				this.save(false);
+			}));
+		new Setting(el)
+			.setName("Show banners on")
+			.setDesc("Which kinds of note show their banner at the top of the page.")
+			.then((st) => {
+				for (const k of KINDS) {
+					const label = st.controlEl.createEl("label", { cls: "pnr-inline-check" });
+					const box = label.createEl("input", { attr: { type: "checkbox" } });
+					box.checked = this.s.bannerKinds[k];
+					label.appendText(KIND_LABEL[k]);
+					box.addEventListener("change", () => {
+						this.s.bannerKinds[k] = box.checked;
+						this.save(false);
+					});
+				}
+			});
+		const heightSetting = (name: string, desc: string, key: "bannerHeight" | "bannerHeightMobile", fallback: number) =>
+			new Setting(el).setName(name).setDesc(desc).addText((t) => {
+				t.inputEl.type = "number";
+				t.inputEl.min = "40";
+				t.inputEl.step = "10";
+				t.setPlaceholder(String(fallback)).setValue(String(this.s[key])).onChange((v) => {
+					const n = Number(v);
+					this.s[key] = v.trim() && Number.isFinite(n) && n >= 40 ? Math.round(n) : fallback;
+					this.save(false);
+				});
+			});
+		heightSetting("Banner height on desktop", "In pixels (default 160). The image is cropped to fill it.", "bannerHeight", 160);
+		heightSetting("Banner height on phone and tablet", "In pixels (default 120).", "bannerHeightMobile", 120);
+		new Setting(el)
+			.setName("Banner bottom edge")
+			.addDropdown((d) => d
+				.addOptions({ fade: "Fade into the page", cut: "Cut straight across" })
+				.setValue(this.s.bannerEdge)
+				.onChange((v) => {
+					this.s.bannerEdge = v as typeof this.s.bannerEdge;
+					this.save(false);
+				}));
+
+		new Setting(el).setName("Emblem").setHeading();
+		new Setting(el)
+			.setName("Show an emblem beside the title")
+			.setDesc("A shape from a CSS snippet, at the top right of a periodic note's page, which the note's cssclasses can change (such as a crest snippet's crest classes). Nothing shows when the property below isn't set.")
+			.addToggle((t) => t.setValue(this.s.showEmblem).onChange((v) => {
+				this.s.showEmblem = v;
+				this.save(false);
+			}));
+		new Setting(el)
+			.setName("Emblem size")
+			.setDesc("Height of the emblem, as a multiple of the title's text size (default 2.3).")
+			.addSlider((sl) => sl
+				.setLimits(1, 4, 0.1)
+				.setValue(this.s.emblemScale)
+				.setDynamicTooltip()
+				.onChange((v) => {
+					this.s.emblemScale = v;
+					this.save(false);
+				}));
+		new Setting(el)
+			.setName("Emblem shape property")
+			.setDesc("CSS custom property holding the shape as an image (it's used as a mask).")
+			.addText((t) => t.setPlaceholder("--hr-crest-mask").setValue(this.s.emblemMaskVar).onChange((v) => {
+				this.s.emblemMaskVar = v.trim();
+				this.save(false);
+			}));
+		new Setting(el)
+			.setName("Emblem colour property")
+			.setDesc("CSS custom property holding its colour. Empty, or not set: the accent colour.")
+			.addText((t) => t.setPlaceholder("--hr-crest-color").setValue(this.s.emblemColorVar).onChange((v) => {
+				this.s.emblemColorVar = v.trim();
+				this.save(false);
+			}));
+	}
+
 	private renderPageTab(el: HTMLElement) {
 		new Setting(el).setName("The page").setHeading();
 		new Setting(el)
@@ -307,6 +390,8 @@ export class ReviewSettingTab extends PluginSettingTab {
 				this.s.hideTitleHeading = v;
 				this.save();
 			}));
+		this.renderLookSettings(el);
+		new Setting(el).setName("The queue").setHeading();
 		new Setting(el)
 			.setName("Show future notes in the queue")
 			.setDesc("Notes for days and periods that haven't started yet. When off, they're folded away under \"Upcoming\" at the end of the queue. Opening or folding \"Upcoming\" in the queue changes this too, so it's remembered.")

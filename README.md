@@ -98,6 +98,14 @@ has `reviewed: true`. Every part of that can be changed:
   checkboxes can be ticked from the page. Items carrying the task tag are toggled through
   the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) plugin when it's
   installed, so its done dates and recurrence apply.
+- **Banners:** a periodic note's banner image (from its `banner` property: a vault path,
+  a `[[link]]`, an `![[embed]]` or a web address) across the top of the page, with its
+  height on desktop and on phone and tablet, a faded or straight bottom edge, and which
+  kinds of note show one.
+- **Emblem:** a shape at the top right of a periodic note's page, taken from a CSS custom
+  property that a snippet sets (used as a mask image, with an optional colour property),
+  so a note's `cssclasses` can change it. Its size is a multiple of the title's text size.
+  Nothing shows when the property isn't set.
 - **Status bar (desktop):** whether to show the count of notes to review, and whether it
   reads "18 to review" with an icon, just the icon and number, or text only.
 
