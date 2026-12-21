@@ -82,7 +82,8 @@ export class ReviewView extends ItemView {
 	private armed: { path: string; until: number; timer: number } | null = null;
 	/** The last "Mark reviewed", while it can still be undone. */
 	private undo: { page: string; label: string; writes: ReviewWrite[]; until: number; timer: number } | null = null;
-	private actionsEl!: HTMLElement;
+	/** Holds the Undo strip and the button bar. (Not `actionsEl`: that is the view header's own, which other plugins add to.) */
+	private barHostEl!: HTMLElement;
 
 	private topEl!: HTMLElement;
 	private mainEl!: HTMLElement;
@@ -137,7 +138,7 @@ export class ReviewView extends ItemView {
 		const body = root.createDiv({ cls: "pnr-body" });
 		this.mainEl = body.createDiv({ cls: "pnr-main" });
 		this.sheetEl = this.mainEl.createDiv({ cls: "pnr-sheet-wrap" });
-		this.actionsEl = this.mainEl.createDiv({ cls: "pnr-actions-host", attr: { "aria-live": "polite" } });
+		this.barHostEl = this.mainEl.createDiv({ cls: "pnr-actions-host", attr: { "aria-live": "polite" } });
 		this.queueEl = body.createDiv({ cls: "pnr-queue" });
 
 		const ro = new ResizeObserver(() => this.updateWidthClass());
@@ -1344,7 +1345,7 @@ export class ReviewView extends ItemView {
 	 * button bar drains right to left; it's cancelled when the tint runs out.
 	 */
 	private renderActions() {
-		const host = this.actionsEl;
+		const host = this.barHostEl;
 		host.empty();
 		const e = this.current();
 		const now = Date.now();
