@@ -1480,3 +1480,31 @@
 	height: var(--checkbox-size, 15px);
 	margin: 0;
 }
+
+/* A scrap's garden status: its emoji just before the scrap's button, or emoji and name on its own page. */
+.pnr-scrap-end {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+.pnr-garden {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	line-height: 1;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+.pnr-garden-emoji {
+	font-size: 1.25em;
+}
+.pnr-garden.has-name {
+	padding: 1px var(--size-4-2);
+	border-radius: var(--radius-l);
+	border: 1px solid var(--background-modifier-border);
+}
+.pnr-garden.has-name .pnr-garden-emoji {
+	font-size: 1em;
+}

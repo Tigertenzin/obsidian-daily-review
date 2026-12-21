@@ -94,15 +94,15 @@ notes[`Journal/Year ${lastYear.format("YYYY")}.md`] = `---\ntags: [journal, year
 // Scraps: notes in extra folders with a date in their name.
 const dayName = (n: number) => today.clone().subtract(n, "days").format(D);
 notes[`Inbox/${dayName(1)} call with the plumber.md`] =
-	"Said they can come **Thursday morning**. Bring the old part.\n\n- [ ] Text back to confirm the time\n- [ ] Clear under the sink\n";
-notes[`Inbox/${dayName(1)} grocery list.md`] = "- [ ] Oat milk\n- [x] Coffee\n- [ ] Lemons\n";
+	"---\ntags:\n  - garden/Sapling🌱\n---\nSaid they can come **Thursday morning**. Bring the old part.\n\n- [ ] Text back to confirm the time\n- [ ] Clear under the sink\n";
+notes[`Inbox/${dayName(1)} grocery list.md`] = "---\ntags: garden/Toolbox🧰\n---\n- [ ] Oat milk\n- [x] Coffee\n- [ ] Lemons\n";
 notes[`Inbox/${dayName(6)} idea dump.md`] =
 	"A day with no daily note, only this.\n\n- [ ] Look into a better backup setup\n- [ ] Write up the trip idea\n";
 notes[`Inbox/${dayName(2)} already seen.md`] = "---\nreviewed: true\n---\n- [ ] Not counted: reviewed\n";
 notes[`Inbox/${dayName(1)} 2008 a dream text rn.md`] = "Something about a lighthouse again.\n\n- [ ] Look up what it means\n";
 // A reviewed daily note (4 days ago) whose day still has a scrap to review.
 notes[`Inbox/${dayName(4)} 0915 parking spot.md`] = "Level 3, row F.\n\n- [ ] Pay the parking fine\n";
-notes[`Calls/Call ${dayName(1)} with the landlord.md`] = "- [ ] Send photos of the window\n";
+notes[`Calls/Call ${dayName(1)} with the landlord.md`] = "---\ntags: garden/Thriving🌺\n---\n- [ ] Send photos of the window\n";
 notes["Inbox/Ideas.md"] = "No date in this name, so it isn't a scrap.\n";
 notes[`Calls/Call ${dayName(3)} with Sam.md`] = "# Venue and slides with Sam\n\n## Follow up\n- [ ] Send Sam the slides #task\n- [ ] Ask about the venue\n";
 
@@ -164,11 +164,13 @@ settings.itemTypes = [
 
 settings.extraFolders = [
 	{ id: "inbox", folder: "Inbox", label: "", color: "", enabled: true, subfolders: true, dateFormat: "YYYY-MM-DD HHmm | YYYY-MM-DD",
-		pattern: "{date}.*", statusField: "", missingStatus: "unreviewed", defaultType: "", titleFrom: "filename" },
+		pattern: "{date}.*", statusField: "", missingStatus: "unreviewed", defaultType: "", titleFrom: "filename", showGarden: false },
 	{ id: "calls", folder: "Calls", label: "Call notes", color: "#4f8fe8", enabled: true, subfolders: true,
 		dateFormat: "YYYY-MM-DD", pattern: "Call {date}.*", statusField: "", missingStatus: "unreviewed", defaultType: "work",
-		titleFrom: "heading" },
+		titleFrom: "heading", showGarden: false },
 ];
+// ?garden=1: scraps show their garden status tag.
+if (params.get("garden")) for (const f of settings.extraFolders) f.showGarden = true;
 if (params.get("layout") === "pages") settings.extraLayout = "pages";
 if (params.get("review") === "together") settings.scrapReview = "together";
 if (params.get("pile") === "each") settings.scrapQueueStyle = "each";

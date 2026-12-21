@@ -38,6 +38,8 @@ marks the note reviewed once you've dealt with them.
   with a count, or (a setting) one icon per scrap in its folder's colour; a reviewed scrap's icon folds down to a faded bar. Reviewed scraps fold
   down to their title bar (a setting). A scrap's title is its file name without the date,
   or (per folder) the note's first H1, which then isn't repeated on the page.
+  A folder can also show each scrap's "garden status": the emoji of its tag under a prefix
+  you choose, such as 🌱 for `#garden/Sapling🌱`.
 - **Filters that stay put.** Filter by kind and by item type, show or hide each extra
   folder's scraps, and hide the daily notes to look over the scraps on their own (chips beside the kind filters, or the Filter panel on small screens).
   The filters, sort, "Show reviewed" and whether Upcoming is open are saved with the

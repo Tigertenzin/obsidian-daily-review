@@ -192,6 +192,27 @@ const states = [
 		await p.click(".pnr-queue-toggle"); await p.waitForTimeout(400);
 		await p.click(".pnr-queue-pin"); await p.waitForTimeout(400);
 	} },
+	{ name: "garden-below", query: "&garden=1", run: async (p) => {
+		await p.evaluate(() => {
+			const { view, store, dayName } = window.pnr;
+			view.goTo(store.pageKeyFor("pnr-day:" + dayName(1)));
+		});
+		await p.waitForTimeout(400);
+		await p.evaluate(() => {
+			const main = document.querySelector(".pnr-main");
+			const pile = document.querySelector(".pnr-scraps");
+			main.scrollTop = pile.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - 80;
+		});
+		await p.waitForTimeout(200);
+	} },
+	{ name: "garden-pages", query: "&garden=1", layout: "pages", run: async (p) => {
+		await p.evaluate(() => {
+			const { view, store, dayName } = window.pnr;
+			const first = [...store.pages.values()].find((e) => e.note === null && e.start === dayName(1));
+			view.goTo(first.path);
+		});
+		await p.waitForTimeout(400);
+	} },
 	{ name: "settings-page", query: "&settings=page", only: (s) => s.device === "desktop", run: async (p) => { await p.waitForTimeout(500); } },
 	{ name: "settings-extra", query: "&settings=extra", only: (s) => s.device !== "tablet", run: async (p) => { await p.waitForTimeout(500); } },
 	{ name: "settings-notes", query: "&settings=notes", only: (s) => s.device === "desktop", run: async (p) => { await p.waitForTimeout(500); } },

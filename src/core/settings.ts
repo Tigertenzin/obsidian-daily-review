@@ -86,17 +86,21 @@ export interface ExtraFolder {
 	 * first H1 (left off the page, since it's the title). Falls back to the file name.
 	 */
 	titleFrom: "filename" | "heading";
+	/** Show each scrap's garden status: its tag under the garden tag prefix. */
+	showGarden: boolean;
 }
 
 export const DEFAULT_EXTRA_FOLDER: Omit<ExtraFolder, "id"> = {
 	folder: "", label: "", color: "", enabled: true, subfolders: true, dateFormat: "YYYY-MM-DD",
 	pattern: "{date}.*", statusField: "", missingStatus: "unreviewed", defaultType: "",
-	titleFrom: "filename",
+	titleFrom: "filename", showGarden: false,
 };
 
 export interface Settings {
 	folder: string;
 	membershipTag: string;
+	/** Tags under this prefix (such as garden/Sapling🌱) are a scrap's garden status. */
+	gardenTagPrefix: string;
 	kinds: Record<Kind, KindSettings>;
 	titlePrefixMatch: boolean;
 	statusField: string;
@@ -190,6 +194,7 @@ export const KIND_TITLE_ORDER: Kind[] = ["daily", "weekly", "quarterly", "monthl
 export const DEFAULT_SETTINGS: Settings = {
 	folder: "",
 	membershipTag: "",
+	gardenTagPrefix: "garden/",
 	kinds: {
 		daily: {
 			enabled: true, tag: "", titleFormat: "YYYY-MM-DD", missingStatus: "unreviewed",

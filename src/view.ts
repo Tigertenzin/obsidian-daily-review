@@ -1,5 +1,5 @@
 import {
-	Component, ItemView, Keymap, MarkdownRenderer, moment, normalizePath, Notice, Platform, Scope, setIcon, TFile, WorkspaceLeaf,
+	Component, getAllTags, ItemView, Keymap, MarkdownRenderer, moment, normalizePath, Notice, Platform, Scope, setIcon, TFile, WorkspaceLeaf,
 } from "obsidian";
 import {
 	analyzeNote, domainLabel, firstLinkDomain, Item, NoteAnalysis, typeForHeading, withMark,
@@ -7,6 +7,7 @@ import {
 import { cssVarName, parseBanner, resolveRelative } from "./core/banner";
 import { ExtraEntry, extraLabel, extraStatusField } from "./core/extras";
 import { daysAgo } from "./core/periods";
+import { gardenTag, GardenTag } from "./core/garden";
 import {
 	FILTERS, FilterId, groupLabel, isFuture, isPast, longAge, mastheadFor, matchesFilter, matchesTypeFilter,
 	openByType, QueueEntry, rangeLabel, TypeFilterState,
@@ -1029,6 +1030,24 @@ export class ReviewView extends ItemView {
 		return x.name;
 	}
 
+	/** A scrap's Personal Garden status, when its folder shows it. */
+	private gardenFor(x: ExtraEntry) {
+		if (!this.extraFolder(x.folderId)?.showGarden) return null;
+		const file = this.fileAt(x.path);
+		const cache = file ? this.app.metadataCache.getFileCache(file) : null;
+		return cache ? gardenTag(getAllTags(cache) ?? [], this.settings.gardenTagPrefix) : null;
+	}
+
+	/** A garden status as its emoji (or its name, without one); with its name too when `withName`. */
+	private renderGarden(parent: HTMLElement, g: GardenTag, withName: boolean): HTMLElement {
+		const badge = parent.createSpan({ cls: "pnr-garden" + (withName ? " has-name" : "") });
+		badge.setAttr("aria-label", `#${g.tag}`);
+		if (!withName) badge.setAttr("data-tooltip-position", "top");
+		if (g.emoji) badge.createSpan({ cls: "pnr-garden-emoji", text: g.emoji });
+		if (withName || !g.emoji) badge.createSpan({ cls: "pnr-garden-name", text: g.name });
+		return badge;
+	}
+
 	private scrapColor(x: ExtraEntry): string {
 		return this.extraFolder(x.folderId)?.color || "var(--color-yellow)";
 	}
@@ -1164,8 +1183,12 @@ export class ReviewView extends ItemView {
 					this.openPath(x.path, true);
 				});
 				if (x.time) head.createSpan({ cls: "pnr-scrap-time", text: x.time });
+				const garden = this.gardenFor(x);
+				// The status sits just before the scrap's button, centred on it.
+				const end = garden ? headRow.createDiv({ cls: "pnr-scrap-end" }) : headRow;
+				if (garden) this.renderGarden(end, garden, false);
 				if (this.settings.scrapReview === "separate") {
-					const btn = headRow.createEl("button", { cls: "pnr-scrap-mark" });
+					const btn = end.createEl("button", { cls: "pnr-scrap-mark" });
 					btn.toggleClass("is-reviewed", !x.needsReview);
 					setIcon(btn.createSpan(), x.needsReview ? "check" : "check-check");
 					btn.createSpan({ text: x.needsReview ? "Mark reviewed" : "Reviewed" });
@@ -1256,6 +1279,10 @@ export class ReviewView extends ItemView {
 			const pile = meta.createSpan({ cls: "pnr-meta-scraps" });
 			setIcon(pile.createSpan(), "sticky-note");
 			pile.createSpan({ text: `${n} ${n === 1 ? "scrap" : "scraps"}` });
+		}
+		if (this.isScrapPage(e)) {
+			const garden = this.gardenFor(e.scraps[0]);
+			if (garden) this.renderGarden(meta, garden, true);
 		}
 		if (!e.needsReview) meta.createSpan({ cls: "pnr-reviewed-pill", text: "Reviewed" });
 		else if (!isPast(e, this.store.today)) meta.createSpan({ cls: "pnr-progress-pill", text: "In progress" });

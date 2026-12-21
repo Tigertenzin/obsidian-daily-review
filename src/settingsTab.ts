@@ -1,5 +1,6 @@
 import { AbstractInputSuggest, App, moment, PluginSettingTab, setIcon, Setting, TFolder } from "obsidian";
 import { MIN_PINNED_WIDTH, VIEW_TYPE } from "./view";
+import { normalizeGardenPrefix } from "./core/garden";
 import { compilePattern, dateFormats, extraLabel, matchExtraName } from "./core/extras";
 import { describeFormat } from "./core/queue";
 import { typeForHeading } from "./core/parse";
@@ -785,6 +786,13 @@ export class ReviewSettingTab extends PluginSettingTab {
 					this.save(false);
 				}));
 		}
+		new Setting(el)
+			.setName("Garden tag prefix")
+			.setDesc("For folders that show garden status: a scrap's first tag under this prefix is its status, shown as the tag's emoji (its name on a scrap's own page). Such as garden/ for #garden/Sapling🌱.")
+			.addText((t) => t.setPlaceholder("garden/").setValue(this.s.gardenTagPrefix).onChange((v) => {
+				this.s.gardenTagPrefix = v.trim();
+				this.save(false);
+			}));
 		const list = el.createDiv({ cls: "pnr-types" });
 		this.s.extraFolders.forEach((f, i) => this.renderExtraFolder(list, f, i));
 		new Setting(el).addButton((b) => b.setButtonText("Add extra folder").onClick(() => {
@@ -979,6 +987,14 @@ export class ReviewSettingTab extends PluginSettingTab {
 					this.save();
 				});
 			});
+		new Setting(box)
+			.setName("Show garden status")
+			.setDesc(`Show the emoji of each scrap's tag under the garden tag prefix (set above), such as 🌱 for #${normalizeGardenPrefix(this.s.gardenTagPrefix) || "garden/"}Sapling🌱.`)
+			.setClass("pnr-sub")
+			.addToggle((t) => t.setValue(f.showGarden).onChange((v) => {
+				f.showGarden = v;
+				this.save();
+			}));
 
 		box.appendChild(preview);
 		refresh();
