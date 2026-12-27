@@ -392,17 +392,22 @@ export class WeekView extends ItemView {
 			b.addEventListener("click", run);
 			return b;
 		};
-		// A button with nothing to do keeps its place, so the arrows stay put from week to week.
+		// Buttons that come and go are on the left, so the arrows stay put from week to week.
 		const thisWeek = currentWeek(s);
-		button("calendar-check", "This week", () => this.step(moment(thisWeek, ISO).diff(start, "weeks")))
-			.toggleClass("is-spare", this.week === thisWeek);
-		button("chevron-left", "Previous week", () => this.step(-1));
-		button("chevron-right", "Next week", () => this.step(1));
-		const layout = button("layout-grid", "Layout", () => {});
-		layout.addEventListener("click", (evt) => this.layoutMenu(evt));
-		button("file-text", "Open weekly note", () => file && void this.openNote(file.path, "", false)).toggleClass("is-spare", !file);
 		// Only there once rows have been dragged; applySizes shows it.
 		button("rotate-ccw", "Reset row heights", () => void this.resetSizes("rows")).addClass("pnr-week-reset", "is-spare");
+		if (this.week !== thisWeek) {
+			button("locate-fixed", "This week", () => this.step(moment(thisWeek, ISO).diff(start, "weeks")));
+		}
+		button("chevron-left", "Previous week", () => this.step(-1));
+		button("chevron-right", "Next week", () => this.step(1));
+		const layout = button("layout-panel-left", "Layout", () => {});
+		layout.addEventListener("click", (evt) => this.layoutMenu(evt));
+		// Greyed out rather than gone without a note, so nothing beside it moves.
+		const open = button("file-text", "Open weekly note", () => file && void this.openNote(file.path, "", false));
+		open.addClass("pnr-week-note");
+		open.disabled = !file;
+		button("calendar-check", "Open daily review", () => void this.plugin.openView());
 		const year = top.createDiv({ cls: "pnr-week-year" });
 		year.createSpan({ text: `${h.week}-week/` });
 		year.createSpan({ cls: "pnr-week-big", text: h.year });

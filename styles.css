@@ -1535,21 +1535,28 @@ body:not(.is-mobile) .pnr-week.layout-pages .pnr-week-box:is(:nth-child(8), .pnr
 .pnr-week.dividers-lines .pnr-week-top { margin-bottom: 0; }
 .pnr-week.dividers-lines .pnr-week-missing { margin-top: var(--size-4-2); }
 /* Both corners share a font size, so the big and small text sit on one baseline. */
-.pnr-week-month, .pnr-week-year { flex: 1 1 0; white-space: nowrap; font-size: 1.6em; line-height: 1.3; font-variant-numeric: tabular-nums; }
-.pnr-week-year { text-align: end; }
+.pnr-week-month, .pnr-week-year { flex: none; white-space: nowrap; font-size: 1.6em; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.pnr-week-month { margin-inline-end: auto; }
+/* Weeks 1 to 9 take the same room, so the buttons beside them don't shift. */
+.pnr-week-year > span:first-child { display: inline-block; min-width: 8ch; text-align: end; }
 .pnr-week-top span:not(.pnr-week-big) { font-size: 0.5em; color: var(--text-muted); }
 .pnr-week-big { font-weight: var(--font-bold); }
 .pnr-week-month > .pnr-week-big { margin-inline-end: 0.15em; }
 .pnr-week-year > .pnr-week-big { font-size: 0.75em; }
 .pnr-week-nav { flex: none; display: flex; align-items: center; gap: var(--size-2-1); }
-.pnr-week-nav .is-spare { visibility: hidden; }
-/* A phone has room for "Dec", and the smallest ones not for a hidden button. */
+.pnr-week-nav .is-spare { display: none; }
+.pnr-week-nav button:disabled { opacity: 0.4; cursor: default; }
+/* A phone has room for "Dec" and six buttons, each with a sixth of the space whether or not all show. */
 .pnr-week-short, .pnr-week.cols-1 .pnr-week-long { display: none; }
 .pnr-week.cols-1 .pnr-week-short { display: inline; }
 .pnr-week.cols-1 .pnr-week-top { gap: var(--size-4-1); }
-.pnr-week.cols-1 .pnr-week-nav { gap: 0; }
+.pnr-week.cols-1 .pnr-week-month { min-width: 2.6em; }
+.pnr-week.cols-1 .pnr-week-nav { gap: 0; flex: 1 1 0; min-width: 0; justify-content: flex-end; }
+.pnr-week.cols-1 .pnr-week-nav button { flex: none; width: min(36px, 100% / 6); padding-inline: 0; }
 .pnr-week.cols-1 .pnr-week-reset { display: none; }
-.pnr-week.cols-tight .pnr-week-nav .is-spare { display: none; }
+.pnr-week.cols-tight :is(.pnr-week-note, .pnr-week-short) { display: none; }
+.pnr-week.cols-tight .pnr-week-month { min-width: 1.5em; }
+.pnr-week.cols-tight .pnr-week-nav button { width: min(36px, 100% / 5); }
 .pnr-week-grid { display: grid; gap: var(--size-4-2); grid-template-columns: minmax(0, 1fr); }
 .pnr-week.cols-2 .pnr-week-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pnr-week.cols-4 .pnr-week-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }

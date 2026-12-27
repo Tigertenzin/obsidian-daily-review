@@ -211,6 +211,7 @@ const plugin: any = {
 	settings,
 	store,
 	saveViewOptions: async () => {},
+	openView: async () => { (window as any).pnr.reviewOpened = true; },
 	saveSettings: async (rebuild = true) => {
 		store.invalidatePages();
 		if (rebuild) await store.rebuild();

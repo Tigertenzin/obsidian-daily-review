@@ -306,6 +306,21 @@ const states = [
 		await p.waitForTimeout(500);
 		check((await p.evaluate(() => window.pnr.notes[window.pnr.weekPath])).includes("- [x] Clean the ice machine"), "ticking changes the note");
 	} },
+	{ name: "week-header", query: "&week=1", run: async (p) => {
+		await p.click(".pnr-week-nav [aria-label='Open daily review']");
+		check(await p.evaluate(() => window.pnr.reviewOpened), "the review button opens the review");
+		const order = await p.evaluate(() => [...document.querySelectorAll(".pnr-week-nav button:not(.is-spare)")].map((b) => b.getAttribute("aria-label")).join());
+		check(order === "Previous week,Next week,Layout,Open weekly note,Open daily review", "the heading's buttons are in order");
+		const at = () => p.evaluate(() => document.querySelector(".pnr-week-nav [aria-label='Next week']").getBoundingClientRect().x);
+		const here = await at();
+		await p.evaluate(async () => { window.pnr.week.step(1); await new Promise((r) => setTimeout(r, 400)); });
+		const next = await at();
+		await p.evaluate(async () => { window.pnr.week.step(1); await new Promise((r) => setTimeout(r, 400)); });
+		check(Math.abs(here - next) < 1 && Math.abs(next - (await at())) < 1, "the arrows stay put from week to week");
+		await p.evaluate(async () => { window.pnr.week.step(-1); await new Promise((r) => setTimeout(r, 400)); });
+		check(await p.evaluate(() => { const t = document.querySelector(".pnr-week-top"), c = t.closest(".pnr-week");
+			return t.scrollWidth <= t.clientWidth + 1 && c.scrollWidth <= c.clientWidth; }), "the heading fits");
+	} },
 	{ name: "week-missing", query: "&week=missing", run: async (p) => {
 		await p.click(".pnr-week-missing button");
 		await p.waitForTimeout(500);
