@@ -181,6 +181,18 @@ export class ItemView extends Component {
 		this.containerEl = leaf.containerEl;
 		this.contentEl = this.containerEl.createDiv({ cls: "view-content" });
 	}
+	/** Undocumented, but it's how Obsidian opens every view: a view must not replace these two. */
+	async open(parent: HTMLElement) {
+		parent.appendChild(this.containerEl);
+		this.load();
+		await (this as any).onOpen();
+	}
+	async close() {
+		this.containerEl.remove();
+		this.unload();
+		await (this as any).onClose();
+	}
+	async setState(_state: unknown, _result: unknown) {}
 }
 
 export const Keymap = {
@@ -211,10 +223,12 @@ export function getAllTags(cache: any): string[] {
 
 export function debounce<T extends (...a: any[]) => any>(fn: T, ms: number) {
 	let t = 0;
-	return (...a: Parameters<T>) => {
+	const run = (...a: Parameters<T>) => {
 		window.clearTimeout(t);
 		t = window.setTimeout(() => fn(...a), ms);
 	};
+	run.cancel = () => window.clearTimeout(t);
+	return run;
 }
 
 /** Renders markdown roughly the way Obsidian's reading view does, for checkboxes and links. */
@@ -351,6 +365,26 @@ class ColorComponent extends ValueComponent<string> {
 	}
 }
 
+class SliderComponent extends ValueComponent<number> {
+	el: HTMLInputElement;
+	constructor(parent: HTMLElement) {
+		super();
+		this.el = parent.createEl("input", { type: "range" });
+		this.el.addEventListener("input", () => this.fire(Number(this.el.value)));
+	}
+	setLimits(min: number, max: number, step: number) {
+		Object.assign(this.el, { min, max, step });
+		return this;
+	}
+	setValue(v: number) {
+		this.el.value = String(v);
+		return this;
+	}
+	setDynamicTooltip() {
+		return this;
+	}
+}
+
 class ButtonComponent {
 	el: HTMLElement;
 	constructor(parent: HTMLElement, cls: string) {
@@ -425,6 +459,14 @@ export class Setting {
 	}
 	addDropdown(cb: (c: DropdownComponent) => any) {
 		cb(new DropdownComponent(this.controlEl));
+		return this;
+	}
+	then(cb: (s: this) => any) {
+		cb(this);
+		return this;
+	}
+	addSlider(cb: (c: SliderComponent) => any) {
+		cb(new SliderComponent(this.controlEl));
 		return this;
 	}
 	addColorPicker(cb: (c: ColorComponent) => any) {

@@ -3,10 +3,10 @@ import {
 	ViewStateResult, WorkspaceLeaf, Platform,
 } from "obsidian";
 import { addToDay, addToSection, formatItem, ItemKind } from "./core/add";
-import { createNote, CreateKind, noteConfig } from "./core/create";
+import { createNote, CreateKind, noteConfig, notePath } from "./core/create";
 import { parseBanner, resolveRelative } from "./core/banner";
 import { parseTitle, periodFor } from "./core/periods";
-import { rangeLabel } from "./core/queue";
+import { rangeLabel, weekNumber } from "./core/queue";
 import { DayButton, Settings, WEEK_DIVIDERS, WEEK_LAYOUTS, WEEK_SIDES } from "./core/settings";
 import { columnTemplate, GridSizes, mirrorPages, moveColumn, moveRow, rowTemplate } from "./core/sizes";
 import { tasksApi, toggleLine } from "./core/toggle";
@@ -43,9 +43,9 @@ export function weekStartOf(title: string, s: Settings): string | null {
 	return date ? periodFor("weekly", date, titleFormat).start : null;
 }
 
-/** This week's note title. */
-export function todayTitle(s: Settings): string {
-	return moment().format(s.kinds.weekly.titleFormat);
+/** The first day of this week, whatever the title format can or can't read back. */
+export function currentWeek(s: Settings): string {
+	return periodFor("weekly", moment(), s.kinds.weekly.titleFormat).start;
 }
 
 export class WeekView extends ItemView {
@@ -55,8 +55,8 @@ export class WeekView extends ItemView {
 	private watched = new Set<string>();
 	/** Note names that would matter if they were created. */
 	private awaited = new Set<string>();
-	/** Past days opened by hand on a narrow screen. */
-	private opened = new Set<string>();
+	/** Boxes folded or unfolded by hand on a narrow screen, against how they start. */
+	private flipped = new Set<string>();
 	private token = 0;
 	/** The add box that's open: which box, what's typed so far. Survives redraws. */
 	private composing: { key: string; kind: ItemKind; text: string } | null = null;
@@ -64,6 +64,8 @@ export class WeekView extends ItemView {
 	private creating = false;
 	/** The missing daily note whose button has been pressed once. */
 	private confirming = "";
+	/** "+ Add" was just pressed: the next drawing puts the cursor in its field. */
+	private focusInput = false;
 	private scrollToToday = true;
 	private drawnDay = "";
 	private boxSizes: ResizeObserver | null = null;
@@ -114,6 +116,9 @@ export class WeekView extends ItemView {
 	}
 
 	async onClose() {
+		// A drawing still under way must not finish into a closed view.
+		this.token++;
+		this.redrawSoon.cancel();
 		this.component?.unload();
 		this.component = null;
 	}
@@ -125,7 +130,7 @@ export class WeekView extends ItemView {
 
 	step(weeks: number) {
 		this.week = moment(this.week, ISO).add(weeks, "weeks").format(ISO);
-		this.opened.clear();
+		this.flipped.clear();
 		this.composing = null;
 		this.confirming = "";
 		this.scrollToToday = true;
@@ -320,16 +325,20 @@ export class WeekView extends ItemView {
 	}
 
 	private weekFile(): TFile | null {
-		const folder = this.settings.folder.trim().replace(/^\/+|\/+$/g, "");
-		const title = moment(this.week, ISO).format(this.settings.kinds.weekly.titleFormat);
-		const inFolder = (f: TFile) => !folder || f.path.startsWith(folder + "/");
-		return this.app.vault.getMarkdownFiles().find((f) => inFolder(f) && f.basename === title)
-			?? this.app.vault.getMarkdownFiles().find((f) => inFolder(f) && weekStartOf(f.basename, this.settings) === this.week)
-			?? null;
+		const s = this.settings;
+		const folder = s.folder.trim().replace(/^\/+|\/+$/g, "");
+		const title = moment(this.week, ISO).format(s.kinds.weekly.titleFormat);
+		const files = this.app.vault.getMarkdownFiles().filter((f) => !folder || f.path.startsWith(folder + "/"));
+		const named = files.find((f) => f.basename === title);
+		if (named) return named;
+		// New weeks go where Periodic Notes puts them, which can be outside the review's folder.
+		const made = this.app.vault.getAbstractFileByPath(notePath(title, noteConfig(this.app, "weekly", s.week.weeklyTemplate, s.folder).folder));
+		if (made instanceof TFile) return made;
+		return files.find((f) => weekStartOf(f.basename, s) === this.week) ?? null;
 	}
 
 	private async draw(): Promise<void> {
-		if (!this.week) this.week = weekStartOf(todayTitle(this.settings), this.settings)!;
+		if (!this.week) this.week = currentWeek(this.settings);
 		const token = ++this.token;
 		const s = this.settings;
 		const start = moment(this.week, ISO);
@@ -358,13 +367,13 @@ export class WeekView extends ItemView {
 		const title = top.createDiv({ cls: "pnr-week-title" });
 		title.createSpan({ text: rangeLabel(this.week, start.clone().add(6, "days").format(ISO), true) });
 		button("chevron-right", "Next week", () => this.step(1));
-		const thisWeek = weekStartOf(todayTitle(s), s)!;
+		const thisWeek = currentWeek(s);
 		if (this.week !== thisWeek) {
 			button("calendar-check", "This week", () => this.step(moment(thisWeek, ISO).diff(start, "weeks")));
 		}
 		const layout = button("layout-grid", "Layout", () => {});
 		layout.addEventListener("click", (evt) => this.layoutMenu(evt));
-		if (file) button("file-text", "Open weekly note", () => void this.open(file.path, "", false));
+		if (file) button("file-text", "Open weekly note", () => void this.openNote(file.path, "", false));
 
 		const weekName = start.format(s.kinds.weekly.titleFormat);
 		const missing = file ? null : createDiv({ cls: "pnr-week-missing" });
@@ -375,11 +384,10 @@ export class WeekView extends ItemView {
 		}
 
 		const goals = grid.createDiv({ cls: "pnr-week-box pnr-week-goals" });
-		goals.createDiv({ cls: "pnr-week-head" }).createSpan({ cls: "pnr-week-name", text: `Week ${start.isoWeek()}` });
+		goals.createDiv({ cls: "pnr-week-head" }).createSpan({ cls: "pnr-week-name", text: `Week ${weekNumber({ start: this.week }, s.kinds.weekly.titleFormat)}` });
 		const goalsKey = `${this.week}-goals`;
 		goals.addClass("is-foldable");
-		goals.toggleClass("is-closed", !this.opened.has(goalsKey));
-		this.addFold(goals, goals.querySelector<HTMLElement>(".pnr-week-head")!, goalsKey, note.goals);
+		this.addFold(goals, goals.querySelector<HTMLElement>(".pnr-week-head")!, goalsKey, note.goals, true);
 		const goalsBody = goals.createDiv({ cls: "pnr-week-body markdown-rendered" });
 		if (file) renders.push(this.renderLines(goalsBody.createDiv(), note.goals, file, component));
 		if (s.week.calendar) this.renderCalendars(goals, start, today);
@@ -387,7 +395,7 @@ export class WeekView extends ItemView {
 			const foot = goals.createDiv({ cls: "pnr-week-foot" });
 			this.renderAdd(goals, goalsBody, foot, GOALS, file);
 			this.iconButton(foot.createDiv({ cls: "pnr-week-icons" }), "file-text", "Weekly note",
-				(evt) => void this.open(file.path, "", Keymap.isModEvent(evt)));
+				(evt) => void this.openNote(file.path, "", Keymap.isModEvent(evt)));
 		}
 
 		for (let n = 0; n < 7; n++) {
@@ -402,7 +410,6 @@ export class WeekView extends ItemView {
 			const box = grid.createDiv({ cls: "pnr-week-box" });
 			box.toggleClass("is-today", iso === today);
 			box.toggleClass("is-foldable", iso < today);
-			box.toggleClass("is-closed", iso < today && thisWeek === this.week && !this.opened.has(iso));
 			const src = this.bannerSrc(date, daily);
 			if (src) {
 				const img = box.createEl("img", {
@@ -419,11 +426,11 @@ export class WeekView extends ItemView {
 				const link = head.createEl("a", { cls: "pnr-week-name", text: date.format("ddd D") });
 				link.addEventListener("click", (evt) => {
 					evt.preventDefault();
-					void this.open(daily.path, "", Keymap.isModEvent(evt));
+					void this.openNote(daily.path, "", Keymap.isModEvent(evt));
 				});
 			} else head.createSpan({ cls: "pnr-week-name", text: date.format("ddd D") });
 			this.renderChips(head, date.format(s.week.journalTitleFormat), watched, awaited);
-			this.addFold(box, head, iso, day?.lines ?? []);
+			if (iso < today) this.addFold(box, head, iso, day?.lines ?? [], thisWeek === this.week);
 			const body = box.createDiv({ cls: "pnr-week-body markdown-rendered" });
 			if (file && day) renders.push(this.renderLines(body.createDiv(), day.lines, file, component));
 			const foot = box.createDiv({ cls: "pnr-week-foot" });
@@ -439,6 +446,12 @@ export class WeekView extends ItemView {
 		// Each box keeps its own place too, so ticking far down a long list doesn't jump.
 		const bodies = () => Array.from(this.contentEl.querySelectorAll<HTMLElement>(".pnr-week-body"));
 		const places = this.scrollToToday ? [] : bodies().map((b) => b.scrollTop);
+		// A redraw while typing (a sync, a tick) keeps the cursor in the add box, and one while
+		// typing in another note leaves the cursor there.
+		const field = () => this.contentEl.querySelector<HTMLInputElement>(".pnr-week-input");
+		const old = field();
+		const typing = !!old && old.ownerDocument.activeElement === old;
+		const at = typing ? [old.selectionStart, old.selectionEnd] : null;
 		this.component?.unload();
 		this.component = component;
 		this.watched = watched;
@@ -453,19 +466,22 @@ export class WeekView extends ItemView {
 		this.updateColumns();
 		this.boxSizes?.disconnect();
 		grid.querySelectorAll(":scope > .pnr-week-box").forEach((b) => this.boxSizes?.observe(b));
-		const todayBox = grid.querySelector<HTMLElement>(".is-today");
+		const todayBox = grid.querySelector<HTMLElement>(".pnr-week-box.is-today");
 		if (this.scrollToToday && todayBox && this.contentEl.hasClass("cols-1")) {
 			this.contentEl.scrollTop += todayBox.getBoundingClientRect().top - this.contentEl.getBoundingClientRect().top - top.offsetHeight - 8;
 		} else this.contentEl.scrollTop = this.scrollToToday ? 0 : scroll;
 		this.scrollToToday = false;
 		bodies().forEach((b, i) => (b.scrollTop = places[i] ?? 0));
-		// A redraw while typing (a sync, a tick) keeps the cursor in the add box.
-		const input = this.contentEl.querySelector<HTMLInputElement>(".pnr-week-input");
-		if (input) {
+		const input = field();
+		// What was typed after the new field was made only reached the old one.
+		if (input && this.composing) input.value = this.composing.text;
+		if (input && (typing || this.focusInput)) {
 			input.focus({ preventScroll: true });
 			input.parentElement!.scrollIntoView({ block: "nearest" });
-			input.setSelectionRange(input.value.length, input.value.length);
+			const end = input.value.length;
+			input.setSelectionRange(at?.[0] ?? end, at?.[1] ?? end);
 		}
+		this.focusInput = false;
 	}
 
 	private footButton(foot: HTMLElement, text: string, run: (evt: MouseEvent) => void) {
@@ -486,7 +502,7 @@ export class WeekView extends ItemView {
 		if (c.type === "daily") {
 			const label = c.label || "Daily note";
 			if (daily) {
-				this.iconButton(into, icon, label, (evt) => void this.open(daily.path, "", Keymap.isModEvent(evt)));
+				this.iconButton(into, icon, label, (evt) => void this.openNote(daily.path, "", Keymap.isModEvent(evt)));
 				return;
 			}
 			const sure = this.confirming === name;
@@ -507,7 +523,7 @@ export class WeekView extends ItemView {
 					void atlas.openJournal(date.format(ISO), {
 						pane: Keymap.isModEvent(evt), confirm: atlas.settings?.journalConfirmCreate ?? true,
 					});
-				} else if (entry) void this.open(entry.path, "", Keymap.isModEvent(evt));
+				} else if (entry) void this.openNote(entry.path, "", Keymap.isModEvent(evt));
 				else new Notice(`There's no journal entry called ${title} yet.`);
 			});
 			if (!entry) b.addClass("is-missing");
@@ -517,7 +533,7 @@ export class WeekView extends ItemView {
 			const found = this.noteNamed(target);
 			if (!found) awaited.add(target.split("/").pop()!);
 			const b = this.iconButton(into, icon, c.label || target, (evt) => {
-				if (found) void this.open(found.path, "", Keymap.isModEvent(evt));
+				if (found) void this.openNote(found.path, "", Keymap.isModEvent(evt));
 				else new Notice(`There's no note called ${target} yet.`);
 			});
 			if (!found) b.addClass("is-missing");
@@ -534,7 +550,9 @@ export class WeekView extends ItemView {
 		const s = this.settings;
 		try {
 			const override = kind === "weekly" ? s.week.weeklyTemplate : s.week.dailyTemplate;
-			await createNote(this.app, name, noteConfig(this.app, kind, override, s.folder));
+			const format = s.kinds[kind].titleFormat;
+			const date = kind === "weekly" ? moment(this.week, ISO) : parseTitle(name, format, false) ?? moment();
+			await createNote(this.app, name, noteConfig(this.app, kind, override, s.folder), date, format);
 		} catch (err) {
 			console.error("Periodic Note Review: couldn't create the note", err);
 			new Notice(`Couldn't create ${name}. ${err instanceof Error ? err.message : ""}`.trim());
@@ -551,6 +569,7 @@ export class WeekView extends ItemView {
 		if (!c) {
 			this.footButton(foot, "+ Add", () => {
 				this.composing = { key, kind: this.settings.week.addKind, text: "" };
+				this.focusInput = true;
 				void this.draw();
 			});
 			return;
@@ -595,7 +614,7 @@ export class WeekView extends ItemView {
 			b.addClass(cls);
 			keepFocus(b);
 		};
-		if (tasksApi(this.app)?.editTaskLineModal) {
+		if (this.settings.useTasksPlugin && tasksApi(this.app)?.editTaskLineModal) {
 			icon("list-todo", "Make a task in the Tasks editor", "pnr-week-modal", () => void this.addWithTasks(file, c));
 		}
 		icon("x", "Cancel", "pnr-week-cancel", () => {
@@ -677,8 +696,9 @@ export class WeekView extends ItemView {
 		}
 	}
 
-	/** The open count and chevron that fold a box in the one-column layout. */
-	private addFold(box: HTMLElement, head: HTMLElement, key: string, lines: WeekLine[]) {
+	/** The open count and chevron that fold a box in the one-column layout; `folded` is how it starts. */
+	private addFold(box: HTMLElement, head: HTMLElement, key: string, lines: WeekLine[], folded: boolean) {
+		box.toggleClass("is-closed", folded !== this.flipped.has(key));
 		const open = lines.filter((l) => l.mark === " ").length;
 		const fold = head.createEl("button", { cls: "pnr-week-fold clickable-icon", attr: { "aria-label": "Show or hide" } });
 		fold.createSpan({ text: open ? `${open} open` : "" });
@@ -686,8 +706,8 @@ export class WeekView extends ItemView {
 		fold.addEventListener("click", () => {
 			const closed = !box.hasClass("is-closed");
 			box.toggleClass("is-closed", closed);
-			if (closed) this.opened.delete(key);
-			else this.opened.add(key);
+			if (closed === folded) this.flipped.delete(key);
+			else this.flipped.add(key);
 		});
 	}
 
@@ -712,8 +732,8 @@ export class WeekView extends ItemView {
 			const a = target.closest<HTMLAnchorElement>("a.internal-link");
 			if (a) {
 				evt.preventDefault();
-				void this.open(a.getAttr("data-href") ?? a.getAttr("href") ?? "", file.path, Keymap.isModEvent(evt));
-			}
+				void this.openNote(a.getAttr("data-href") ?? a.getAttr("href") ?? "", file.path, Keymap.isModEvent(evt));
+			} else if (target.closest("a.tag")) evt.preventDefault();
 		}, true);
 	}
 
@@ -726,7 +746,7 @@ export class WeekView extends ItemView {
 		if (result !== "failed") await this.draw();
 	}
 
-	private async open(link: string, from: string, newLeaf: boolean | "tab" | "split" | "window"): Promise<void> {
+	private async openNote(link: string, from: string, newLeaf: boolean | "tab" | "split" | "window"): Promise<void> {
 		await this.app.workspace.openLinkText(link, from, newLeaf);
 	}
 
@@ -797,8 +817,10 @@ export class WeekView extends ItemView {
 			const src = typeof icon === "string" && icon.trim() && w.personIconFolder
 				? this.fileUrl(`${w.personIconFolder}/${icon.trim()}${w.personIconSuffix}.png`) : null;
 			const el = chip(src ? full : full.split(" ")[0], src);
+			// As with the days: only an existing note is a link, so a tap never leaves a blank one behind.
+			if (!person) continue;
 			el.addClass("is-person");
-			el.addEventListener("click", (evt) => void this.open(person?.path ?? target, entry.path, Keymap.isModEvent(evt)));
+			el.addEventListener("click", (evt) => void this.openNote(person.path, entry.path, Keymap.isModEvent(evt)));
 		}
 	}
 

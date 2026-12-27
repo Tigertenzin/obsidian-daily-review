@@ -38,7 +38,9 @@ export function reviewedValueFor(kind: Kind, settings: Settings): string {
 
 /** What "Mark unreviewed" writes into the status field. */
 export function unreviewedValueFor(kind: Kind, settings: Settings): string {
-	return settings.kinds[kind].reviewedValue.trim() ? "" : settings.unreviewedValue;
+	const ks = settings.kinds[kind];
+	// Emptying the field only means "unreviewed" where a missing value does.
+	return ks.reviewedValue.trim() && ks.missingStatus === "unreviewed" ? "" : settings.unreviewedValue;
 }
 
 function escapeRegExp(s: string): string {

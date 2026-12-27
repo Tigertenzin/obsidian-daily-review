@@ -4,7 +4,7 @@ import { mergeSettings, Settings } from "./core/settings";
 import { ReviewSettingTab } from "./settingsTab";
 import { NoteStore } from "./store";
 import { ReviewView, VIEW_TYPE } from "./view";
-import { todayTitle, weekStartOf, WEEK_VIEW_TYPE, WeekView } from "./weekView";
+import { currentWeek, weekStartOf, WEEK_VIEW_TYPE, WeekView } from "./weekView";
 
 export default class PeriodicNoteReviewPlugin extends Plugin {
 	settings!: Settings;
@@ -71,6 +71,7 @@ export default class PeriodicNoteReviewPlugin extends Plugin {
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
 			if (leaf.view instanceof ReviewView) leaf.view.loadViewOptions();
 		}
+		this.refreshWeekViews();
 		void this.store.rebuild();
 		this.updateStatusBar();
 	}
@@ -119,7 +120,7 @@ export default class PeriodicNoteReviewPlugin extends Plugin {
 	async openWeekView() {
 		const { workspace } = this.app;
 		const file = workspace.getActiveFile();
-		const week = (file && weekStartOf(file.basename, this.settings)) || weekStartOf(todayTitle(this.settings), this.settings)!;
+		const week = (file && weekStartOf(file.basename, this.settings)) || currentWeek(this.settings);
 		let leaf: WorkspaceLeaf | undefined = workspace.getLeavesOfType(WEEK_VIEW_TYPE)[0];
 		if (!leaf) leaf = workspace.getLeaf("tab");
 		await leaf.setViewState({ type: WEEK_VIEW_TYPE, active: true, state: { week } });
@@ -147,6 +148,10 @@ export default class PeriodicNoteReviewPlugin extends Plugin {
 			this.updateStatusBar();
 			this.store.trigger("changed", null);
 		}
+		this.refreshWeekViews();
+	}
+
+	private refreshWeekViews() {
 		for (const leaf of this.app.workspace.getLeavesOfType(WEEK_VIEW_TYPE)) {
 			if (leaf.view instanceof WeekView) leaf.view.refresh();
 		}

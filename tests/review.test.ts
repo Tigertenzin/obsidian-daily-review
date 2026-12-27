@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { needsReview, withFrontmatterValue } from "../src/core/review";
+import { needsReview, unreviewedValueFor, withFrontmatterValue } from "../src/core/review";
 import { example } from "./fixtures";
 import { DEFAULT_SETTINGS } from "../src/core/settings";
 
 const S = example();
 
 describe("needsReview", () => {
+	it("what Mark unreviewed writes reads back as unreviewed", () => {
+		for (const missingStatus of ["reviewed", "unreviewed"] as const) {
+			const s = example();
+			Object.assign(s.kinds.weekly, { reviewedValue: "completed", missingStatus });
+			expect(needsReview("weekly", { [s.kinds.weekly.statusField || s.statusField]: unreviewedValueFor("weekly", s) }, s)).toBe(true);
+		}
+	});
 	it("false, FALSE and 'false' are unreviewed; anything else reviewed", () => {
 		expect(needsReview("daily", { reviewed: false }, S)).toBe(true);
 		expect(needsReview("daily", { reviewed: "FALSE" }, S)).toBe(true);

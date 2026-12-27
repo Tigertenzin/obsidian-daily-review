@@ -1568,6 +1568,8 @@
 .pnr-week.cols-1 .pnr-week-box.is-closed .pnr-week-head { border-bottom: 0; }
 .pnr-week.cols-1 .pnr-week-box.is-closed .pnr-week-fold svg { transform: rotate(-90deg); }
 .is-phone .pnr-week.view-content { padding-bottom: 90px; }
+/* Scrolled into view, the add box stops above the floating navigation bar. */
+.is-phone .pnr-week-form { scroll-margin-bottom: 90px; }
 /* Shape, spacing, weight and motion come from the theme's buttons; only the faded outline is set here. */
 .pnr-week-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px 6px; }
 .pnr-week-icons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; margin-inline-start: auto; }

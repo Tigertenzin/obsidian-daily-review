@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { App, TFile } from "obsidian";
+import { App, moment } from "obsidian";
 import { fillPlaceholders, noteConfig } from "../src/core/create";
 
 const app = (periodic?: object, core?: object) => ({
@@ -22,6 +22,12 @@ describe("noteConfig", () => {
 
 describe("fillPlaceholders", () => {
 	it("uses the note's name for title and date", () => {
-		expect(fillPlaceholders("# {{date}} / {{ title }}", "2026-12-28 Mon")).toBe("# 2026-12-28 Mon / 2026-12-28 Mon");
+		expect(fillPlaceholders("# {{date}} / {{ title }}", "2026-12-28 Mon", moment("2026-12-28"), "YYYY-MM-DD ddd")).toBe("# 2026-12-28 Mon / 2026-12-28 Mon");
+	});
+	it("uses the note's own date, not the day it's made", () => {
+		const fill = (t: string) => fillPlaceholders(t, "2027-W01", moment("2027-01-04"), "GGGG-[W]WW", moment("2026-12-26T09:05"));
+		expect(fill("{{date:YYYY-MM-DD}} {{date+1d:DD}} {{time}}")).toBe("2027-01-04 05 09:05");
+		expect(fill("{{monday:MM-DD}} {{sunday:MM-DD}}")).toBe("01-04 01-10");
+		expect(fillPlaceholders("{{yesterday}} {{tomorrow}}", "x", moment("2027-01-01"), "YYYY-MM-DD")).toBe("2026-12-31 2027-01-02");
 	});
 });

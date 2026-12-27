@@ -11,6 +11,7 @@ import { Events, installDomHelpers, moment, Platform, Scope, setIcon, TFile, TFo
 import { mergeSettings } from "../../src/core/settings";
 import { NoteStore } from "../../src/store";
 import { ReviewView } from "../../src/view";
+import { currentWeek, WeekView } from "../../src/weekView";
 import { ReviewSettingTab } from "../../src/settingsTab";
 
 installDomHelpers();
@@ -91,6 +92,18 @@ notes[`Journal/${lastMonth.format("YYYY-MM MMM")}.md`] =
 const lastYear = today.clone().subtract(1, "year");
 notes[`Journal/Year ${lastYear.format("YYYY")}.md`] = `---\ntags: [journal, yearly]\n---\n## Highlights\n- [ ] Write the year review\n`;
 
+// This week's note, for the week view (?week=1), and a journal entry with a mood and a person.
+const monday = today.clone().startOf("isoWeek");
+const weekDay = (n: number) => monday.clone().add(n, "days").format("YYYY-MM-DD ddd");
+const weekPath = `Journal/${monday.format("GGGG-[W]WW")}.md`;
+if (params.get("week") && params.get("week") !== "missing") {
+	notes[weekPath] = `---\ntags: [journal, weekly]\n---\n## Daily Notes\n\n- [[${weekDay(0)}]]\n\t- [x] #task Check the mail 📅 2026-01-01\n\t- [ ] Call the bank\n`
+		+ `- [[${weekDay(2)}]]\n\t- [ ] A longer item, written so that it wraps onto a second line in a narrow box\n\t\t- with a detail\n`
+		+ `- [[${weekDay(5)}]]\n\t- [ ] Clean the ice machine\n\n## weekly planning\n\n- [ ] Plan the trip\n- [[${weekDay(2)}]]\n\t- bills are due\n`;
+	for (const n of [0, 2, 5]) notes[`Entries/Journal ${weekDay(n)}.md`] = "---\nstateOfMind: calm\nPersonalConnections: [Sam Doe, Nobody]\n---\n";
+	notes["People/Sam Doe.md"] = "---\n---\n";
+}
+
 // Scraps: notes in extra folders with a date in their name.
 const dayName = (n: number) => today.clone().subtract(n, "days").format(D);
 notes[`Inbox/${dayName(1)} call with the plumber.md`] =
@@ -127,6 +140,16 @@ const app: any = {
 		getAbstractFileByPath: (p: string) => files.get(p) ?? null,
 		cachedRead: async (f: TFile) => notes[f.path],
 		getResourcePath: (f: TFile) => f.path,
+		on: () => ({}),
+		getRoot: () => new TFolder("/"),
+		createFolder: async () => {},
+		create: async (p: string, text: string) => {
+			const f = new TFile(p);
+			files.set(p, f);
+			notes[p] = text;
+			setTimeout(() => metadataEvents.trigger("changed", f, text), 30);
+			return f;
+		},
 		process: async (f: TFile, fn: (s: string) => string) => {
 			notes[f.path] = fn(notes[f.path]);
 			setTimeout(() => metadataEvents.trigger("changed", f, notes[f.path]), 30);
@@ -136,13 +159,19 @@ const app: any = {
 	metadataCache: {
 		getFileCache: (f: TFile) => (notes[f.path] ? cacheFor(notes[f.path]) : null),
 		// The only non-note file: the example banner.
-		getFirstLinkpathDest: (link: string) => (link === "banner.svg" ? new TFile("banner.svg") : null),
+		getFirstLinkpathDest: (link: string) => (link === "banner.svg" ? new TFile("banner.svg")
+			: files.get(link) ?? [...files.values()].find((f) => f.basename === link.split("/").pop()) ?? null),
+		on: (name: string, cb: (...a: any[]) => any) => metadataEvents.on(name, cb),
 	},
 	workspace: {
 		trigger: () => {},
+		requestSaveLayout: () => {},
 		on: () => ({}),
 		getLeavesOfType: () => [],
-		openLinkText: async (l: string) => console.log("[open link]", l),
+		openLinkText: async (l: string) => {
+			if (typeof l !== "string") throw new TypeError("openLinkText needs a link");
+			console.log("[open link]", l);
+		},
 		getLeaf: () => ({ openFile: async (f: TFile) => console.log("[open file]", f.path) }),
 	},
 	plugins: { enabledPlugins: new Set(), plugins: {} },
@@ -186,6 +215,7 @@ const plugin: any = {
 		store.invalidatePages();
 		if (rebuild) await store.rebuild();
 		else store.trigger("changed", null);
+		weekView?.refresh();
 	},
 };
 
@@ -202,6 +232,7 @@ if (device === "phone") {
 	for (const i of ["‹", "›", "⌕", "+", "3", "≡"]) actions.createDiv({ cls: "mobile-navbar-action", text: i });
 }
 
+let weekView: WeekView | null = null;
 const view = new ReviewView({ app, containerEl: leafContent }, plugin);
 (window as any).pnr = { view, store, settings, notes, setIcon, dayName };
 document.addEventListener("keydown", (e) => view.scope?.handle(e as KeyboardEvent));
@@ -217,7 +248,23 @@ if (settingsTab) {
 	modal.appendChild(tab.containerEl);
 	tab.display();
 	appContainer.remove();
+} else if (params.get("week")) {
+	// The week view instead, opened the way Obsidian does it.
+	leafContent.empty();
+	leafContent.dataset.type = "periodic-note-review-week";
+	settings.week.journalFolder = "Entries";
+	settings.week.dayBanner = "banner.svg";
+	const layout = params.get("wl");
+	if (layout) settings.week.layout = layout as typeof settings.week.layout;
+	if (params.get("lines")) settings.week.dividers = "lines";
+	// Periodic Notes set to a folder outside the review folder.
+	if (params.get("week") === "missing") app.plugins.plugins["periodic-notes"] = { settings: { weekly: { enabled: true, folder: "Weeks" } } };
+	weekView = new WeekView({ app, containerEl: leafContent } as any, plugin);
+	(window as any).pnr.week = weekView;
+	(window as any).pnr.weekPath = weekPath;
+	await (weekView as any).open(leafEl);
+	await weekView.setState({ week: currentWeek(settings) }, {} as any);
 } else {
-	await view.onOpen();
+	await (view as any).open(leafEl);
 }
 (window as any).pnrReady = true;

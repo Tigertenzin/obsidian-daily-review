@@ -66,9 +66,10 @@ export function parseWeekNote(text: string, goalsHeading: string): WeekNote {
 			continue;
 		}
 		const d = DAY_RE.exec(raw);
-		if (d) {
-			const link = d[1].trim();
-			const name = link.split("/").pop()!.replace(/\.md$/, "");
+		const link = d?.[1].trim() ?? "";
+		const name = link.split("/").pop()!.replace(/\.md$/, "");
+		// A day linked again among the goals is one of the goals, not that day's list.
+		if (d && !(goalLevel && days.has(name))) {
 			day = days.get(name) ?? { line: i, link, lines: [] };
 			days.set(name, day);
 			continue;

@@ -22,6 +22,11 @@ describe("parseWeekNote", () => {
 	it("takes the goals section, not the lists after it", () => {
 		expect(w.goals.map((l) => l.line)).toEqual([17, 18, 19]);
 	});
+	it("keeps a day linked among the goals as a goal", () => {
+		const again = parseWeekNote("- [[2026-12-22 Tue]]\n\t- a\n\n## goals\n- [[2026-12-22 Tue]]\n\t- b\n", "goals");
+		expect(again.days.get("2026-12-22 Tue")!.lines.map((l) => l.line)).toEqual([1]);
+		expect(again.goals.map((l) => l.line)).toEqual([4, 5]);
+	});
 	it("shows tasks without their dates and tag", () => {
 		expect(displayMarkdown(w.days.get("2026-12-21 Mon")!.lines, "#task")).toBe("- [x] Check the Mail");
 		expect(displayMarkdown(w.days.get("2026-12-26 Sat")!.lines, "#task")).toBe("- [ ] Clean the ice machine\n    - and descale");

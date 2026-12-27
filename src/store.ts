@@ -134,9 +134,12 @@ export class NoteStore extends Events {
 	update(file: TAbstractFile, data?: string): Promise<void> {
 		return this.enqueue(async () => {
 			if (!(file instanceof TFile)) return;
+			const known = () => this.entries.has(file.path) || this.extras.has(file.path);
+			const had = known();
 			const before = this.ready ? this.pageKeyFor(file.path) : null;
 			await this.compute(file, data);
-			this.changed(file.path, before);
+			// Edits to notes that aren't part of the review don't redraw it.
+			if (had || known()) this.changed(file.path, before);
 		});
 	}
 

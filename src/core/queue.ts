@@ -167,7 +167,7 @@ export function rangeLabel(start: string, end: string, withYear = false): string
 	return `${s.format("MMM D")}–${e.format("MMM D")}${year}`;
 }
 
-export function weekNumber(e: NoteEntry, titleFormat: string): string {
+export function weekNumber(e: Pick<NoteEntry, "start">, titleFormat: string): string {
 	const s = moment(e.start, D);
 	const iso = /[GW]/.test(titleFormat.replace(/\[[^\]]*\]/g, ""));
 	return String(iso ? s.isoWeek() : s.week());

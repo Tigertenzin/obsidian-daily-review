@@ -213,6 +213,73 @@ const states = [
 		});
 		await p.waitForTimeout(400);
 	} },
+	// Ticking an item on the review page.
+	{ name: "tick", run: async (p) => {
+		const lines = () => p.evaluate(() => Object.values(window.pnr.notes).join("\n").split("\n"));
+		const before = await lines();
+		await p.evaluate(() => document.querySelector(".pnr-item.pnr-open input").click());
+		await p.waitForTimeout(400);
+		const changed = (await lines()).filter((l, i) => l !== before[i]);
+		check(changed.length === 1 && changed[0].includes("[x]"), "ticking changes that one line");
+	} },
+	// The week view: each layout, then behaviour that has broken before.
+	{ name: "week-grid", query: "&week=1", run: async (p) => {
+		const d = await p.evaluate(() => {
+			const c = document.querySelector(".pnr-week"), t = c.querySelector(".pnr-week-box.is-today"), top = c.querySelector(".pnr-week-top");
+			return { one: c.classList.contains("cols-1"), scroll: c.scrollTop, max: c.scrollHeight - c.clientHeight,
+				gap: t.getBoundingClientRect().top - top.getBoundingClientRect().bottom };
+		});
+		if (process.env.DEBUG) console.log(d);
+		check(!d.one || d.gap < 40 || d.max - d.scroll < 2, "one column opens on today");
+	} },
+	{ name: "week-rows", query: "&week=1&wl=rows&lines=1", run: async () => {} },
+	{ name: "week-pages", query: "&week=1&wl=pages", only: (s) => s.width >= 900, run: async () => {} },
+	{ name: "week-add", query: "&week=1", run: async (p) => {
+		const input = ".pnr-week-input";
+		const redraw = () => p.evaluate(() => window.pnr.week.draw());
+		await p.evaluate(() => [...document.querySelectorAll(".pnr-week-box")].at(-1).querySelector(".pnr-week-outline").click());
+		await p.waitForTimeout(200);
+		check(await p.evaluate((s) => document.activeElement === document.querySelector(s), input), "+ Add puts the cursor in the field");
+		// Typing while a redraw is under way keeps every letter and the cursor's place.
+		await p.evaluate(async (s) => {
+			const el = document.querySelector(s);
+			let done = false;
+			const drawing = window.pnr.week.draw().then(() => (done = true));
+			// One letter at a time, at every step of the redraw.
+			while (!done && el.isConnected) {
+				el.value += "x";
+				el.dispatchEvent(new Event("input"));
+				window.typed = el.value;
+				el.setSelectionRange(1, 1);
+				await Promise.resolve();
+			}
+			await drawing;
+		}, input);
+		const typed = await p.evaluate(() => window.typed);
+		check(typed.length > 3 && await p.inputValue(input) === typed, "a redraw keeps what was typed");
+		check(await p.evaluate((s) => document.querySelector(s).selectionStart, input) === 1, "a redraw keeps the cursor's place");
+		// A redraw while typing somewhere else leaves the cursor there.
+		await p.evaluate(() => { const o = document.body.createEl("textarea"); o.id = "other"; o.focus(); });
+		await redraw();
+		check(await p.evaluate(() => document.activeElement.id) === "other", "a redraw doesn't take the cursor from another note");
+		await p.evaluate(() => document.getElementById("other").remove());
+		await p.focus(input);
+		await p.keyboard.press("Enter");
+		await p.waitForTimeout(500);
+		check((await p.evaluate(() => window.pnr.notes[window.pnr.weekPath])).includes(`\t- [ ] ${typed}\n`), "Enter adds the item");
+		check(await p.inputValue(input) === "", "the field is empty for the next item");
+	} },
+	{ name: "week-tick", query: "&week=1", run: async (p) => {
+		await p.evaluate(() => [...document.querySelectorAll(".pnr-week-box li")].find((l) => l.textContent.includes("Clean the ice")).querySelector("input").click());
+		await p.waitForTimeout(500);
+		check((await p.evaluate(() => window.pnr.notes[window.pnr.weekPath])).includes("- [x] Clean the ice machine"), "ticking changes the note");
+	} },
+	{ name: "week-missing", query: "&week=missing", run: async (p) => {
+		await p.click(".pnr-week-missing button");
+		await p.waitForTimeout(500);
+		check(!(await p.$(".pnr-week-missing")), "a week made in the Periodic Notes folder is found");
+	} },
+	{ name: "settings-week", query: "&settings=week", only: (s) => s.device === "desktop", run: async (p) => { await p.waitForTimeout(500); } },
 	{ name: "settings-page", query: "&settings=page", only: (s) => s.device === "desktop", run: async (p) => { await p.waitForTimeout(500); } },
 	{ name: "settings-extra", query: "&settings=extra", only: (s) => s.device !== "tablet", run: async (p) => { await p.waitForTimeout(500); } },
 	{ name: "settings-notes", query: "&settings=notes", only: (s) => s.device === "desktop", run: async (p) => { await p.waitForTimeout(500); } },
@@ -223,6 +290,10 @@ const states = [
 ];
 
 const filter = process.argv[2] ?? "";
+let running = "";
+function check(ok, what) {
+	if (!ok) errors.push(`${running}: FAILED: ${what}`);
+}
 const themeQuery = (process.env.THEME ? `&css=${encodeURIComponent(process.env.THEME)}` : "")
 	+ (process.env.BODY ? `&body=${encodeURIComponent(process.env.BODY)}` : "")
 	+ (process.env.DARK ? "&theme=dark" : "");
@@ -233,14 +304,25 @@ for (const size of sizes) {
 		const name = `${size.name}-${state.name}`;
 		if (filter && !name.includes(filter)) continue;
 		if (state.only && !state.only(size)) continue;
+		running = name;
 		const page = await browser.newPage({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.scale });
 		page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
 		page.on("console", (m) => m.type() === "error" && !m.text().startsWith("Failed to load resource") && errors.push(`${name}: ${m.text()}`));
 		const layout = state.layout ? `&layout=${state.layout}` : "";
 		await page.goto(`${base}?device=${size.device}${themeQuery}${layout}${state.query ?? ""}`);
-		await page.waitForFunction(() => window.pnrReady === true, null, { timeout: 10000 });
+		try {
+			await page.waitForFunction(() => window.pnrReady === true, null, { timeout: 10000 });
+		} catch {
+			errors.push(`${name}: the page never got ready`);
+			await page.close();
+			continue;
+		}
 		await page.waitForTimeout(300);
-		await state.run(page);
+		try {
+			await state.run(page);
+		} catch (e) {
+			errors.push(`${name}: ${e.message}`);
+		}
 		if (state.query?.includes("settings")) {
 			// Settings: grow the window to the page's height (WebKit doesn't repaint a scrolled page here).
 			const h = await page.evaluate(() => Math.ceil(document.querySelector(".pnr-harness-settings").getBoundingClientRect().height) + 40);
