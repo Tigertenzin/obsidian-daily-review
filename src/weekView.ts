@@ -8,6 +8,7 @@ import { parseBanner, resolveRelative } from "./core/banner";
 import { parseTitle, periodFor } from "./core/periods";
 import { rangeLabel, weekNumber } from "./core/queue";
 import { DayButton, Settings, WEEK_DIVIDERS, WEEK_LAYOUTS, WEEK_SIDES } from "./core/settings";
+import { coveredBottom } from "./bottomBar";
 import { columnTemplate, GridSizes, mirrorPages, moveColumn, moveRow, rowTemplate } from "./core/sizes";
 import { tasksApi, toggleLine } from "./core/toggle";
 import { connectionList, displayMarkdown, parseWeekNote, property, WeekLine, WeekNote } from "./core/week";
@@ -150,9 +151,19 @@ export class WeekView extends ItemView {
 		const shown = layout === "pages" && w < 900 ? "rows" : layout;
 		for (const id of Object.keys(WEEK_LAYOUTS)) this.contentEl.toggleClass(`layout-${id}`, shown === id);
 		this.contentEl.toggleClass("notes-left", notesSide === "left");
+		this.clearBottomBar();
 		this.applySizes();
 		this.fitCalendar();
 		this.placeResizers();
+	}
+
+	/** Obsidian's bars float over the bottom of the tab, so the last row ends above them. */
+	private clearBottomBar() {
+		const phone = this.contentEl.ownerDocument.body.hasClass("is-phone");
+		const covered = coveredBottom(this.contentEl, phone ? ".mobile-navbar" : ".status-bar");
+		// The phone's bar goes away for the keyboard and returns after: keep its space meanwhile.
+		if (phone && covered === null) return;
+		this.contentEl.style.setProperty("--pnr-week-bottom", covered ? `${covered + (phone ? 8 : 4)}px` : "0px");
 	}
 
 	/** Try a layout without going to settings. */

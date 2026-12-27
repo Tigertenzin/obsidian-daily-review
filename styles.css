@@ -1510,7 +1510,13 @@
 }
 
 /* ---------------------------------------------------------------- week view */
-.pnr-week.view-content { padding: 0 var(--size-4-3) var(--size-4-4); overflow-y: auto; }
+.pnr-week.view-content {
+	display: flex; flex-direction: column; overflow-y: auto;
+	padding: 0 var(--size-4-3) max(var(--size-4-4), var(--pnr-week-bottom, 0px), env(safe-area-inset-bottom, 0px));
+}
+.pnr-week.view-content > * { flex: none; }
+/* Side by side, the grid takes whatever height the tab has left. */
+.pnr-week.view-content:not(.cols-1) > .pnr-week-grid { flex: 1 0 auto; }
 .pnr-week-top {
 	position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--size-4-2);
 	padding: var(--size-4-2) 0; background: var(--background-primary);
@@ -1523,10 +1529,12 @@
 	min-width: 0; overflow: hidden; border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m); background: var(--background-primary);
 }
-/* Side by side, every box is the same height and a long list scrolls inside it. */
-.pnr-week.cols-4 .pnr-week-box, .pnr-week.cols-2 .pnr-week-box {
-	display: flex; flex-direction: column; height: max(260px, calc(50vh - 76px));
-}
+/* Side by side, every box is the same height and a long list scrolls inside it. Boxes don't
+   count their contents towards the row height (contain), or a long list would stretch it. */
+.pnr-week.layout-grid.cols-4 .pnr-week-grid { grid-auto-rows: minmax(260px, 1fr); }
+.pnr-week.layout-grid.cols-2 .pnr-week-grid { grid-auto-rows: minmax(max(260px, calc(50vh - 76px)), 1fr); }
+.pnr-week.cols-4 .pnr-week-box, .pnr-week.cols-2 .pnr-week-box { display: flex; flex-direction: column; }
+.pnr-week.layout-grid:not(.cols-1) .pnr-week-box { contain: size; }
 .pnr-week.cols-4 .pnr-week-body, .pnr-week.cols-2 .pnr-week-body { flex: 1; min-height: 0; overflow-y: auto; }
 .pnr-week-box.is-today { border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent); }
 .pnr-week-box img.pnr-week-banner {
@@ -1568,9 +1576,8 @@
 .pnr-week.cols-1 .pnr-week-box.is-closed img.pnr-week-banner { display: none; }
 .pnr-week.cols-1 .pnr-week-box.is-closed .pnr-week-head { border-bottom: 0; }
 .pnr-week.cols-1 .pnr-week-box.is-closed .pnr-week-fold svg { transform: rotate(-90deg); }
-.is-phone .pnr-week.view-content { padding-bottom: 90px; }
 /* Scrolled into view, the add box stops above the floating navigation bar. */
-.is-phone .pnr-week-form { scroll-margin-bottom: 90px; }
+.is-phone .pnr-week-form { scroll-margin-bottom: var(--pnr-week-bottom, 90px); }
 /* Shape, spacing, weight and motion come from the theme's buttons; only the faded outline is set here. */
 .pnr-week-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px 6px; }
 .pnr-week-icons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; margin-inline-start: auto; }
@@ -1638,7 +1645,7 @@
 
 /* The week box as a wide band: name, list, then calendar. */
 .pnr-week.layout-rows:not(.cols-1) .pnr-week-goals {
-	grid-column: 1 / -1; display: grid; height: 190px;
+	grid-column: 1 / -1; display: grid; min-height: 190px; contain: size;
 	grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto;
 }
 .pnr-week.layout-rows:not(.cols-1) .pnr-week-goals > .pnr-week-head { grid-area: 1 / 1 / 3 / 2; align-content: start; border: 0; }
@@ -1653,7 +1660,7 @@
 .pnr-week.layout-rows:not(.cols-1) .pnr-week-grid { grid-template-columns: minmax(0, 1fr); }
 .pnr-week.layout-rows:not(.cols-1) .pnr-week-box:not(.pnr-week-goals),
 .pnr-week.layout-pages:not(.cols-1) .pnr-week-box:not(.pnr-week-goals) {
-	display: grid; height: auto; min-height: 104px; max-height: 220px;
+	display: grid; min-height: 104px;
 	grid-template-columns: auto 128px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
 }
 .pnr-week:is(.layout-rows, .layout-pages):not(.cols-1) .pnr-week-box:not(.pnr-week-goals) > img.pnr-week-banner {
@@ -1669,7 +1676,7 @@
 .pnr-week:is(.layout-rows, .layout-pages):not(.cols-1) .pnr-week-box:not(.pnr-week-goals) > .pnr-week-head .pnr-week-name { flex-basis: 100%; }
 .pnr-week:is(.layout-rows, .layout-pages):not(.cols-1) .pnr-week-box:not(.pnr-week-goals) .pnr-week-chips { justify-content: flex-start; }
 .pnr-week:is(.layout-rows, .layout-pages):not(.cols-1) .pnr-week-box:not(.pnr-week-goals) > .pnr-week-body {
-	grid-area: 1 / 3; min-height: 0; overflow-y: auto;
+	grid-area: 1 / 3; min-height: 0; max-height: 180px; overflow-y: auto;
 }
 .pnr-week:is(.layout-rows, .layout-pages):not(.cols-1) .pnr-week-box:not(.pnr-week-goals) > .pnr-week-foot { grid-area: 2 / 3; }
 
@@ -1679,7 +1686,7 @@
 }
 .pnr-week.layout-pages:not(.cols-1) .pnr-week-box:not(.pnr-week-goals) { grid-column: 1; }
 .pnr-week.layout-pages:not(.cols-1) .pnr-week-goals {
-	grid-column: 2; grid-row: 1 / span 7; height: auto; min-height: 0; max-height: none;
+	grid-column: 2; grid-row: 1 / span 7; min-height: 0;
 	display: flex; flex-direction: column; contain: size;
 }
 .pnr-week.layout-pages.notes-left:not(.cols-1) .pnr-week-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
@@ -1703,7 +1710,8 @@
 .pnr-week-resizer::after { content: ""; position: absolute; inset: 3px; }
 .pnr-week-resizer:hover::after, .pnr-week-resizer.is-dragging::after { background: var(--interactive-accent); }
 /* Once a height is set by hand, boxes fill their row whatever the layout would have picked. */
-.pnr-week.view-content .pnr-week-grid.has-rows > .pnr-week-box.pnr-week-box { height: auto; min-height: 0; max-height: none; }
+.pnr-week.view-content .pnr-week-grid.has-rows > .pnr-week-box.pnr-week-box { min-height: 0; contain: size; }
+.pnr-week.view-content .pnr-week-grid.has-rows > .pnr-week-box.pnr-week-box > .pnr-week-body.pnr-week-body { max-height: none; }
 
 /* Narrower rows give the picture and date less, so the list keeps its width. */
 .pnr-week.layout-rows.cols-2 .pnr-week-box:not(.pnr-week-goals) { grid-template-columns: auto 104px minmax(0, 1fr); }

@@ -20,7 +20,9 @@ export function moveRow(px: number[], i: number, delta: number, min: number): nu
 }
 
 export const columnTemplate = (cols: number[]) => cols.map((w) => `minmax(0, ${Math.round(w)}fr)`).join(" ");
-export const rowTemplate = (rows: number[]) => rows.map((h) => `${Math.round(h)}px`).join(" ");
+/** The last row has no line under it to drag, so it takes the height that's left over. */
+export const rowTemplate = (rows: number[]) => rows.map((h, n) =>
+	n === rows.length - 1 ? `minmax(${Math.round(Math.min(h, 260))}px, 1fr)` : `${Math.round(h)}px`).join(" ");
 
 /** Swapping the two pages takes each page's width with it. */
 export function mirrorPages(sizes: Record<string, GridSizes>): Record<string, GridSizes> {

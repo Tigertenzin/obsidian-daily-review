@@ -228,6 +228,8 @@ header.createDiv({ cls: "view-header-title-container" }).createDiv({ cls: "view-
 const leafContent = leafEl.createDiv({ cls: "workspace-leaf-content", attr: { "data-type": "periodic-note-review" } });
 if (device === "phone") {
 	const nav = document.body.createDiv({ cls: "mobile-navbar" });
+	// Obsidian slides the bar away while a page scrolls down.
+	if (params.get("navhidden")) document.body.addClass("is-hidden-nav");
 	const actions = nav.createDiv({ cls: "mobile-navbar-actions" });
 	for (const i of ["‹", "›", "⌕", "+", "3", "≡"]) actions.createDiv({ cls: "mobile-navbar-action", text: i });
 }
@@ -250,6 +252,11 @@ if (settingsTab) {
 	appContainer.remove();
 } else if (params.get("week")) {
 	// The week view instead, opened the way Obsidian does it.
+	if (!params.get("device") || params.get("device") === "desktop") {
+		const bar = document.body.createDiv({ cls: "status-bar" });
+		bar.createDiv({ cls: "status-bar-item", text: "0 backlinks" });
+	}
+	if (params.get("sizes")) settings.week.sizes = { "grid-4": { rows: [300, 300] }, "grid-2": { rows: [300, 300, 300, 300] } };
 	leafContent.empty();
 	leafContent.dataset.type = "periodic-note-review-week";
 	settings.week.journalFolder = "Entries";

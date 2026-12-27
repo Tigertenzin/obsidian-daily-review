@@ -18,6 +18,7 @@ describe("grid sizes", () => {
 	});
 	it("writes grid templates", () => {
 		expect(columnTemplate([250.4, 150])).toBe("minmax(0, 250fr) minmax(0, 150fr)");
-		expect(rowTemplate([120.6, 80])).toBe("121px 80px");
+		expect(rowTemplate([120.6, 80])).toBe("121px minmax(80px, 1fr)");
+		expect(rowTemplate([400, 700])).toBe("400px minmax(260px, 1fr)");
 	});
 });

@@ -1,6 +1,7 @@
 import {
 	Component, getAllTags, ItemView, Keymap, MarkdownRenderer, moment, normalizePath, Notice, Platform, Scope, setIcon, TFile, WorkspaceLeaf,
 } from "obsidian";
+import { coveredBottom } from "./bottomBar";
 import {
 	analyzeNote, domainLabel, firstLinkDomain, Item, NoteAnalysis, typeForHeading,
 } from "./core/parse";
@@ -313,15 +314,7 @@ export class ReviewView extends ItemView {
 	 * buttons (and the end of the queue) clear of it by measuring where it starts.
 	 */
 	private updateBottomInset() {
-		const nav = document.querySelector<HTMLElement>(".mobile-navbar");
-		let inset = 0;
-		if (nav && getComputedStyle(nav).display !== "none") {
-			// While Obsidian hides the bar on scroll, keep the space we measured before.
-			if (document.body.hasClass("is-hidden-nav")) return;
-			const r = nav.getBoundingClientRect();
-			const c = this.contentEl.getBoundingClientRect();
-			if (r.height > 0) inset = Math.max(0, Math.round(c.bottom - r.top));
-		}
+		const inset = coveredBottom(this.contentEl, ".mobile-navbar") ?? 0;
 		this.contentEl.style.setProperty("--pnr-bottom-inset", `${inset}px`);
 	}
 

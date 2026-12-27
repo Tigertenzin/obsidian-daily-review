@@ -59,6 +59,23 @@ const sizes = [
 ];
 
 const mark = ".pnr-actions .pnr-mark";
+/** Side by side, the week's boxes reach the bottom of the tab, clear of the status bar. */
+const fillsTab = async (p) => {
+	const d = await p.evaluate(() => {
+		const c = document.querySelector(".pnr-week"), boxes = [...c.querySelectorAll(".pnr-week-box")];
+		const was = c.scrollTop;
+		c.scrollTop = c.scrollHeight;
+		const bottom = Math.max(...boxes.map((b) => b.getBoundingClientRect().bottom));
+		const end = c.getBoundingClientRect().bottom - parseFloat(getComputedStyle(c).paddingBottom);
+		const bar = (document.querySelector(".status-bar") ?? document.querySelector(".mobile-navbar"))?.offsetTop ?? Infinity;
+		c.scrollTop = was;
+		return { one: c.classList.contains("cols-1"), gap: end - bottom, over: bottom - bar, heights: boxes.map((b) => Math.round(b.offsetHeight)) };
+	});
+	if (process.env.DEBUG) console.log(d);
+	check(d.one || Math.abs(d.gap) < 2, "the week fills the tab");
+	check(d.over <= 0, "scrolled to the end, no bar covers a box");
+};
+
 const states = [
 	{ name: "initial", run: async () => {} },
 	{ name: "armed", run: async (p) => { await p.click(mark); await p.waitForTimeout(1500); } },
@@ -224,6 +241,7 @@ const states = [
 	} },
 	// The week view: each layout, then behaviour that has broken before.
 	{ name: "week-grid", query: "&week=1", run: async (p) => {
+		await fillsTab(p);
 		const d = await p.evaluate(() => {
 			const c = document.querySelector(".pnr-week"), t = c.querySelector(".pnr-week-box.is-today"), top = c.querySelector(".pnr-week-top");
 			return { one: c.classList.contains("cols-1"), scroll: c.scrollTop, max: c.scrollHeight - c.clientHeight,
@@ -232,8 +250,10 @@ const states = [
 		if (process.env.DEBUG) console.log(d);
 		check(!d.one || d.gap < 40 || d.max - d.scroll < 2, "one column opens on today");
 	} },
-	{ name: "week-rows", query: "&week=1&wl=rows&lines=1", run: async () => {} },
-	{ name: "week-pages", query: "&week=1&wl=pages", only: (s) => s.width >= 900, run: async () => {} },
+	{ name: "week-rows", query: "&week=1&wl=rows&lines=1", run: fillsTab },
+	{ name: "week-navhidden", query: "&week=1&navhidden=1", only: (s) => s.device === "phone", run: fillsTab },
+	{ name: "week-dragged", query: "&week=1&lines=1&sizes=1", only: (s) => s.width >= 560, run: fillsTab },
+	{ name: "week-pages", query: "&week=1&wl=pages", only: (s) => s.width >= 900, run: fillsTab },
 	{ name: "week-add", query: "&week=1", run: async (p) => {
 		const input = ".pnr-week-input";
 		const redraw = () => p.evaluate(() => window.pnr.week.draw());
