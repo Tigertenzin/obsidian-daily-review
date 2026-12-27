@@ -66,14 +66,16 @@ const fillsTab = async (p) => {
 		const was = c.scrollTop;
 		c.scrollTop = c.scrollHeight;
 		const bottom = Math.max(...boxes.map((b) => b.getBoundingClientRect().bottom));
+		const buttons = Math.max(...[...c.querySelectorAll(".pnr-week-foot button")].map((b) => b.getBoundingClientRect().bottom));
 		const end = c.getBoundingClientRect().bottom - parseFloat(getComputedStyle(c).paddingBottom);
 		const bar = (document.querySelector(".status-bar") ?? document.querySelector(".mobile-navbar"))?.offsetTop ?? Infinity;
 		c.scrollTop = was;
-		return { one: c.classList.contains("cols-1"), gap: end - bottom, over: bottom - bar, heights: boxes.map((b) => Math.round(b.offsetHeight)) };
+		return { one: c.classList.contains("cols-1"), gap: end - bottom, over: buttons - bar, edge: c.getBoundingClientRect().bottom - bottom, phone: document.body.classList.contains("is-mobile"), heights: boxes.map((b) => Math.round(b.offsetHeight)) };
 	});
 	if (process.env.DEBUG) console.log(d);
 	check(d.one || Math.abs(d.gap) < 2, "the week fills the tab");
-	check(d.over <= 0, "scrolled to the end, no bar covers a box");
+	check(d.over <= 0, "scrolled to the end, no bar covers a button");
+	check(d.one || d.phone || d.edge < 14, "on a computer the boxes reach the edge");
 };
 
 const states = [
@@ -253,6 +255,16 @@ const states = [
 	{ name: "week-rows", query: "&week=1&wl=rows&lines=1", run: fillsTab },
 	{ name: "week-navhidden", query: "&week=1&navhidden=1", only: (s) => s.device === "phone", run: fillsTab },
 	{ name: "week-dragged", query: "&week=1&lines=1&sizes=1", only: (s) => s.width >= 560, run: fillsTab },
+	{ name: "week-reset", query: "&week=1&lines=1&sizes=1", only: (s) => s.width >= 560, run: async (p) => {
+		const shown = () => p.isVisible(".pnr-week-reset");
+		check(await shown(), "dragged rows show the reset button");
+		await p.click(".pnr-week-reset");
+		await p.waitForTimeout(400);
+		check(!(await shown()), "the reset button goes once it's used");
+		const h = await p.evaluate(() => [...document.querySelectorAll(".pnr-week-box")].map((b) => b.offsetHeight));
+		check(Math.max(...h) - Math.min(...h) < 2, "reset rows are even again");
+		await fillsTab(p);
+	} },
 	{ name: "week-pages", query: "&week=1&wl=pages", only: (s) => s.width >= 900, run: fillsTab },
 	{ name: "week-add", query: "&week=1", run: async (p) => {
 		const input = ".pnr-week-input";

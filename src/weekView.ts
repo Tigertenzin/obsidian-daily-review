@@ -6,7 +6,7 @@ import { addToDay, addToSection, formatItem, ItemKind } from "./core/add";
 import { createNote, CreateKind, noteConfig, notePath } from "./core/create";
 import { parseBanner, resolveRelative } from "./core/banner";
 import { parseTitle, periodFor } from "./core/periods";
-import { rangeLabel, weekNumber } from "./core/queue";
+import { rangeLabel, weekHeading, weekNumber } from "./core/queue";
 import { DayButton, Settings, WEEK_DIVIDERS, WEEK_LAYOUTS, WEEK_SIDES } from "./core/settings";
 import { coveredBottom } from "./bottomBar";
 import { columnTemplate, GridSizes, mirrorPages, moveColumn, moveRow, rowTemplate } from "./core/sizes";
@@ -157,13 +157,17 @@ export class WeekView extends ItemView {
 		this.placeResizers();
 	}
 
-	/** Obsidian's bars float over the bottom of the tab, so the last row ends above them. */
+	/**
+	 * Obsidian's bars float over the bottom of the tab. On phones the page ends above the bar.
+	 * The desktop's is slim, so boxes run on to the edge beside it and only their buttons move up.
+	 */
 	private clearBottomBar() {
-		const phone = this.contentEl.ownerDocument.body.hasClass("is-phone");
-		const covered = coveredBottom(this.contentEl, phone ? ".mobile-navbar" : ".status-bar");
-		// The phone's bar goes away for the keyboard and returns after: keep its space meanwhile.
-		if (phone && covered === null) return;
-		this.contentEl.style.setProperty("--pnr-week-bottom", covered ? `${covered + (phone ? 8 : 4)}px` : "0px");
+		const root = this.contentEl;
+		if (root.ownerDocument.body.hasClass("is-phone")) {
+			const covered = coveredBottom(root, ".mobile-navbar");
+			// It goes away for the keyboard and returns after: keep its space meanwhile.
+			if (covered !== null) root.style.setProperty("--pnr-week-bottom", covered ? `${covered + 8}px` : "0px");
+		} else root.style.setProperty("--pnr-week-status-bar", `${coveredBottom(root, ".status-bar") ?? 0}px`);
 	}
 
 	/** Try a layout without going to settings. */
@@ -230,6 +234,7 @@ export class WeekView extends ItemView {
 			grid.addClass("has-rows");
 			grid.style.gridTemplateRows = rowTemplate(saved.rows);
 		}
+		this.contentEl.querySelector(".pnr-week-reset")?.toggleClass("is-spare", !grid.hasClass("has-rows"));
 	}
 
 	private async saveSizes(sizes: GridSizes | null): Promise<void> {
@@ -242,6 +247,13 @@ export class WeekView extends ItemView {
 		this.fitCalendar();
 		this.placeResizers();
 		await this.plugin.saveSettings(false);
+	}
+
+	/** Back to the layout's own heights or widths, leaving the other as it is. */
+	private async resetSizes(axis: "cols" | "rows"): Promise<void> {
+		const saved = { ...this.settings.week.sizes[this.sizeKey()] };
+		delete saved[axis];
+		await this.saveSizes(saved.cols || saved.rows ? saved : null);
 	}
 
 	/** A drag strip along each edge a box shares with its neighbour. */
@@ -280,9 +292,7 @@ export class WeekView extends ItemView {
 		el.style.top = `${across ? from : at}px`;
 		el.style[across ? "height" : "width"] = `${length}px`;
 		el.addEventListener("dblclick", () => {
-			const saved = { ...this.settings.week.sizes[this.sizeKey()] };
-			delete saved[axis];
-			void this.saveSizes(saved.cols || saved.rows ? saved : null);
+			void this.resetSizes(axis);
 		});
 		el.addEventListener("pointerdown", (down) => {
 			if (down.button !== 0) return;
@@ -368,23 +378,34 @@ export class WeekView extends ItemView {
 		const grid = createDiv({ cls: "pnr-week-grid" });
 		const renders: Promise<void>[] = [];
 
+		// Laid out like a paper planner: the month in one corner, the week and year in the other.
+		const h = weekHeading(this.week, s.kinds.weekly.titleFormat);
+		const range = rangeLabel(this.week, start.clone().add(6, "days").format(ISO), true);
+		const month = top.createDiv({ cls: "pnr-week-month", attr: { "aria-label": range } });
+		month.createSpan({ cls: "pnr-week-big", text: h.month });
+		month.createSpan({ cls: "pnr-week-long", text: h.name });
+		month.createSpan({ cls: "pnr-week-short", text: h.shortName });
+		const nav = top.createDiv({ cls: "pnr-week-nav" });
 		const button = (icon: string, label: string, run: () => void) => {
-			const b = top.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
+			const b = nav.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
 			setIcon(b, icon);
 			b.addEventListener("click", run);
 			return b;
 		};
-		button("chevron-left", "Previous week", () => this.step(-1));
-		const title = top.createDiv({ cls: "pnr-week-title" });
-		title.createSpan({ text: rangeLabel(this.week, start.clone().add(6, "days").format(ISO), true) });
-		button("chevron-right", "Next week", () => this.step(1));
+		// A button with nothing to do keeps its place, so the arrows stay put from week to week.
 		const thisWeek = currentWeek(s);
-		if (this.week !== thisWeek) {
-			button("calendar-check", "This week", () => this.step(moment(thisWeek, ISO).diff(start, "weeks")));
-		}
+		button("calendar-check", "This week", () => this.step(moment(thisWeek, ISO).diff(start, "weeks")))
+			.toggleClass("is-spare", this.week === thisWeek);
+		button("chevron-left", "Previous week", () => this.step(-1));
+		button("chevron-right", "Next week", () => this.step(1));
 		const layout = button("layout-grid", "Layout", () => {});
 		layout.addEventListener("click", (evt) => this.layoutMenu(evt));
-		if (file) button("file-text", "Open weekly note", () => void this.openNote(file.path, "", false));
+		button("file-text", "Open weekly note", () => file && void this.openNote(file.path, "", false)).toggleClass("is-spare", !file);
+		// Only there once rows have been dragged; applySizes shows it.
+		button("rotate-ccw", "Reset row heights", () => void this.resetSizes("rows")).addClass("pnr-week-reset", "is-spare");
+		const year = top.createDiv({ cls: "pnr-week-year" });
+		year.createSpan({ text: `${h.week}-week/` });
+		year.createSpan({ cls: "pnr-week-big", text: h.year });
 
 		const weekName = start.format(s.kinds.weekly.titleFormat);
 		const missing = file ? null : createDiv({ cls: "pnr-week-missing" });

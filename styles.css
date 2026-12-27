@@ -1512,16 +1512,44 @@
 /* ---------------------------------------------------------------- week view */
 .pnr-week.view-content {
 	display: flex; flex-direction: column; overflow-y: auto;
-	padding: 0 var(--size-4-3) max(var(--size-4-4), var(--pnr-week-bottom, 0px), env(safe-area-inset-bottom, 0px));
+	padding: 0 var(--size-4-3) max(var(--size-4-4), var(--pnr-week-bottom, 0px), var(--pnr-week-status-bar, 0px), env(safe-area-inset-bottom, 0px));
+}
+/* On a computer, side by side, the boxes go down to the edge. */
+body:not(.is-mobile) .pnr-week.view-content:not(.cols-1) { --pnr-week-end: var(--size-4-3); padding-bottom: var(--pnr-week-end); }
+body:not(.is-mobile) .pnr-week.view-content.dividers-lines:not(.cols-1) { --pnr-week-end: 0px; }
+/* The boxes along the bottom keep their buttons above the status bar. */
+body:not(.is-mobile) .pnr-week.layout-grid.cols-4 .pnr-week-box:nth-child(n+5) > .pnr-week-foot,
+body:not(.is-mobile) .pnr-week.layout-grid.cols-2 .pnr-week-box:nth-child(n+7) > .pnr-week-foot,
+body:not(.is-mobile) .pnr-week.layout-rows:not(.cols-1) .pnr-week-box:nth-child(8) > .pnr-week-foot,
+body:not(.is-mobile) .pnr-week.layout-pages .pnr-week-box:is(:nth-child(8), .pnr-week-goals) > .pnr-week-foot {
+	padding-bottom: max(6px, calc(var(--pnr-week-status-bar, 0px) - var(--pnr-week-end) + 4px));
 }
 .pnr-week.view-content > * { flex: none; }
 /* Side by side, the grid takes whatever height the tab has left. */
 .pnr-week.view-content:not(.cols-1) > .pnr-week-grid { flex: 1 0 auto; }
 .pnr-week-top {
 	position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--size-4-2);
-	padding: var(--size-4-2) 0; background: var(--background-primary);
+	padding: var(--size-4-1) 0; margin-bottom: var(--size-4-2); background: var(--background-primary);
+	border-bottom: 1px solid var(--background-modifier-border);
 }
-.pnr-week-title { flex: 1; text-align: center; font-weight: var(--font-semibold); }
+.pnr-week.dividers-lines .pnr-week-top { margin-bottom: 0; }
+.pnr-week.dividers-lines .pnr-week-missing { margin-top: var(--size-4-2); }
+/* Both corners share a font size, so the big and small text sit on one baseline. */
+.pnr-week-month, .pnr-week-year { flex: 1 1 0; white-space: nowrap; font-size: 1.6em; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.pnr-week-year { text-align: end; }
+.pnr-week-top span:not(.pnr-week-big) { font-size: 0.5em; color: var(--text-muted); }
+.pnr-week-big { font-weight: var(--font-bold); }
+.pnr-week-month > .pnr-week-big { margin-inline-end: 0.15em; }
+.pnr-week-year > .pnr-week-big { font-size: 0.75em; }
+.pnr-week-nav { flex: none; display: flex; align-items: center; gap: var(--size-2-1); }
+.pnr-week-nav .is-spare { visibility: hidden; }
+/* A phone has room for "Dec", and the smallest ones not for a hidden button. */
+.pnr-week-short, .pnr-week.cols-1 .pnr-week-long { display: none; }
+.pnr-week.cols-1 .pnr-week-short { display: inline; }
+.pnr-week.cols-1 .pnr-week-top { gap: var(--size-4-1); }
+.pnr-week.cols-1 .pnr-week-nav { gap: 0; }
+.pnr-week.cols-1 .pnr-week-reset { display: none; }
+.pnr-week.cols-tight .pnr-week-nav .is-spare { display: none; }
 .pnr-week-grid { display: grid; gap: var(--size-4-2); grid-template-columns: minmax(0, 1fr); }
 .pnr-week.cols-2 .pnr-week-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pnr-week.cols-4 .pnr-week-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }

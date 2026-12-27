@@ -20,5 +20,6 @@ describe("grid sizes", () => {
 		expect(columnTemplate([250.4, 150])).toBe("minmax(0, 250fr) minmax(0, 150fr)");
 		expect(rowTemplate([120.6, 80])).toBe("121px minmax(80px, 1fr)");
 		expect(rowTemplate([400, 700])).toBe("400px minmax(260px, 1fr)");
+		expect(rowTemplate([133, 219, 203])).toBe("133px 219px minmax(133px, 1fr)");
 	});
 });

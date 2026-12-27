@@ -169,8 +169,19 @@ export function rangeLabel(start: string, end: string, withYear = false): string
 
 export function weekNumber(e: Pick<NoteEntry, "start">, titleFormat: string): string {
 	const s = moment(e.start, D);
-	const iso = /[GW]/.test(titleFormat.replace(/\[[^\]]*\]/g, ""));
-	return String(iso ? s.isoWeek() : s.week());
+	return String(isoWeeks(titleFormat) ? s.isoWeek() : s.week());
+}
+
+const isoWeeks = (titleFormat: string) => /[GW]/.test(titleFormat.replace(/\[[^\]]*\]/g, ""));
+
+/** The two corners of a planner page. A week across two months goes to the one with more of its days. */
+export function weekHeading(start: string, titleFormat: string) {
+	const s = moment(start, D);
+	const middle = s.clone().add(3, "days");
+	return {
+		month: middle.format("M"), name: middle.format("MMMM"), shortName: middle.format("MMM"),
+		week: weekNumber({ start }, titleFormat), year: String(isoWeeks(titleFormat) ? s.isoWeekYear() : s.weekYear()),
+	};
 }
 
 export interface Masthead {

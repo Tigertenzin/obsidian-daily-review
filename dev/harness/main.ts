@@ -256,6 +256,8 @@ if (settingsTab) {
 		const bar = document.body.createDiv({ cls: "status-bar" });
 		bar.createDiv({ cls: "status-bar-item", text: "0 backlinks" });
 	}
+	// Any week settings, as JSON.
+	Object.assign(settings.week, JSON.parse(params.get("set") ?? "{}"));
 	if (params.get("sizes")) settings.week.sizes = { "grid-4": { rows: [300, 300] }, "grid-2": { rows: [300, 300, 300, 300] } };
 	leafContent.empty();
 	leafContent.dataset.type = "periodic-note-review-week";

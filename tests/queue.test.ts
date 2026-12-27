@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { moment } from "obsidian";
-import { describeFormat, isFuture, longAge, matchesTypeFilter, NoteEntry, openByType, rangeLabel, shortAge, sortEntries, ticksFor, TypeFilterState } from "../src/core/queue";
+import { describeFormat, isFuture, longAge, matchesTypeFilter, NoteEntry, openByType, rangeLabel, shortAge, sortEntries, ticksFor, TypeFilterState, weekHeading } from "../src/core/queue";
 import { example } from "./fixtures";
 
 const S = example();
@@ -35,6 +35,11 @@ describe("queue", () => {
 		const wk = entry({ kind: "weekly", start: "2026-11-16", end: "2026-11-22", anchor: "2026-11-22" });
 		expect(longAge(wk, "2026-11-19")).toBe("Ends in 3 days");
 		expect(rangeLabel("2026-11-30", "2026-12-06")).toBe("Nov 30–Dec 6");
+	});
+	it("heads a week with the month and year most of it falls in", () => {
+		expect(weekHeading("2026-12-21", "GGGG-[W]WW")).toEqual({ month: "12", name: "December", shortName: "Dec", week: "52", year: "2026" });
+		expect(weekHeading("2026-12-28", "GGGG-[W]WW")).toMatchObject({ month: "12", week: "53", year: "2026" });
+		expect(weekHeading("2025-12-29", "GGGG-[W]WW")).toMatchObject({ month: "1", name: "January", week: "1", year: "2026" });
 	});
 });
 
