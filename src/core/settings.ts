@@ -1,3 +1,4 @@
+import type { GridSizes } from "./sizes";
 export type Kind = "daily" | "weekly" | "monthly" | "quarterly" | "yearly";
 
 /** Display order, and the tie-break order when two notes share an anchor date. */
@@ -11,6 +12,23 @@ export type MatchMode = "contains" | "exact" | "regex";
 export type UnknownMarks = "ignore" | "open" | "settled";
 export type HighlightStyle = "tint" | "bar" | "checkbox" | "none";
 export type SortMode = "oldest" | "newest" | "most-open" | "most-tasks";
+
+/** How the week is arranged, where there's room. */
+export const WEEK_LAYOUTS = { grid: "Grid (4 × 2)", rows: "Rows", pages: "Days and notes page" } as const;
+/** What separates one day from the next. */
+export const WEEK_DIVIDERS = { cards: "Cards", lines: "Lines" } as const;
+export const WEEK_SIDES = { right: "Week notes on the right", left: "Week notes on the left" } as const;
+
+/** A small button at the foot of each day. */
+export interface DayButton {
+	type: "daily" | "journal" | "note" | "command";
+	/** Lucide icon name. */
+	icon: string;
+	/** Tooltip. */
+	label: string;
+	/** Note name with the date in braces, or a command id. Unused for daily and journal. */
+	value: string;
+}
 
 export interface KindSettings {
 	/** Whether notes of this kind are part of the review at all. */
@@ -180,6 +198,50 @@ export interface Settings {
 	bannerOnReviewedNote: boolean;
 	/** Same, for the emblem. */
 	emblemOnReviewedNote: boolean;
+	/** The week view. */
+	week: WeekSettings;
+}
+
+export interface WeekSettings {
+	/** Heading in the weekly note whose lines fill the week box. */
+	goalsHeading: string;
+	/** Templates for notes made from the view. Empty = what Periodic Notes or Daily notes use. */
+	weeklyTemplate: string;
+	dailyTemplate: string;
+	/** Where daily banners come from on each device. */
+	banners: "all" | "desktop" | "off";
+	/** Image for each day, with {ddd} (Mon) or another date format in braces. Empty = the daily note's banner. */
+	dayBanner: string;
+	bannerHeight: number;
+	bannerHeightMobile: number;
+	bannerEdge: "fade" | "cut";
+	layout: keyof typeof WEEK_LAYOUTS;
+	dividers: keyof typeof WEEK_DIVIDERS;
+	/** Which side of the two-page layout the week's own notes are on. */
+	notesSide: keyof typeof WEEK_SIDES;
+	/** Column widths and row heights set by dragging, per layout and column count. */
+	sizes: Record<string, GridSizes>;
+	/** Buttons at the bottom right of each day, in order. */
+	dayButtons: DayButton[];
+	/** The two-month calendar in the week box. */
+	calendar: boolean;
+	/** What the add box writes unless another type is picked. */
+	addKind: "checkbox" | "bullet";
+	/** Give a task made from a day that day as its start and due date. */
+	addDates: boolean;
+	/** Folder of small copies of banner images, matched by file name. Empty = use the originals. */
+	thumbnailFolder: string;
+	/** Journal entries folder. Empty = no mood or people icons. */
+	journalFolder: string;
+	journalTitleFormat: string;
+	moodField: string;
+	moodIconFolder: string;
+	moodIconPrefix: string;
+	peopleField: string;
+	/** Property on a person's note naming their icon. */
+	personIconField: string;
+	personIconFolder: string;
+	personIconSuffix: string;
 }
 
 export const OTHER_ID = "other";
@@ -262,6 +324,35 @@ export const DEFAULT_SETTINGS: Settings = {
 	bannerKinds: { daily: true, weekly: true, monthly: true, quarterly: true, yearly: true },
 	bannerOnReviewedNote: true,
 	emblemOnReviewedNote: true,
+	week: {
+		goalsHeading: "weekly planning",
+		weeklyTemplate: "",
+		dailyTemplate: "",
+		banners: "all",
+		dayBanner: "",
+		bannerHeight: 72,
+		bannerHeightMobile: 90,
+		bannerEdge: "fade",
+		layout: "grid",
+		dividers: "cards", notesSide: "right", sizes: {},
+		dayButtons: [
+			{ type: "daily", icon: "file-text", label: "Daily note", value: "" },
+			{ type: "journal", icon: "pen-line", label: "Journal entry", value: "" },
+		],
+		calendar: true,
+		addKind: "checkbox",
+		addDates: true,
+		thumbnailFolder: "",
+		journalFolder: "",
+		journalTitleFormat: "[Journal] YYYY-MM-DD ddd",
+		moodField: "stateOfMind",
+		moodIconFolder: "",
+		moodIconPrefix: "",
+		peopleField: "PersonalConnections",
+		personIconField: "pmd_Icon",
+		personIconFolder: "",
+		personIconSuffix: "",
+	},
 };
 
 /** Deep-ish merge of saved data over the defaults, so new settings get their default. */
@@ -273,6 +364,11 @@ export function mergeSettings(saved: Partial<Settings> | null | undefined): Sett
 	for (const k of KINDS) out.kinds[k] = { ...d.kinds[k], ...(saved.kinds?.[k] ?? {}) };
 	out.other = { ...d.other, ...(saved.other ?? {}) };
 	out.bannerKinds = { ...d.bannerKinds, ...(saved.bannerKinds ?? {}) };
+	out.week = { ...d.week, ...(saved.week ?? {}) };
+	// A layout that has since been removed falls back to the grid.
+	if (!(out.week.layout in WEEK_LAYOUTS)) out.week.layout = d.week.layout;
+	if (out.week.addKind !== "bullet") out.week.addKind = "checkbox";
+	if (!Array.isArray(out.week.dayButtons)) out.week.dayButtons = d.week.dayButtons;
 	if (Array.isArray(saved.itemTypes)) {
 		out.itemTypes = saved.itemTypes.map((t) => ({
 			id: t.id, label: t.label ?? t.id, color: t.color ?? "", headings: t.headings ?? [],

@@ -4,6 +4,7 @@ import { mergeSettings, Settings } from "./core/settings";
 import { ReviewSettingTab } from "./settingsTab";
 import { NoteStore } from "./store";
 import { ReviewView, VIEW_TYPE } from "./view";
+import { todayTitle, weekStartOf, WEEK_VIEW_TYPE, WeekView } from "./weekView";
 
 export default class PeriodicNoteReviewPlugin extends Plugin {
 	settings!: Settings;
@@ -16,6 +17,8 @@ export default class PeriodicNoteReviewPlugin extends Plugin {
 		this.store = new NoteStore(this.app, () => this.settings);
 
 		this.registerView(VIEW_TYPE, (leaf) => new ReviewView(leaf, this));
+		this.registerView(WEEK_VIEW_TYPE, (leaf) => new WeekView(leaf, this));
+		this.addCommand({ id: "open-week", name: "Open week view", callback: () => void this.openWeekView() });
 		this.registerHoverLinkSource(VIEW_TYPE, { display: "Periodic Note Review", defaultMod: true });
 		this.addSettingTab(new ReviewSettingTab(this.app, this));
 		this.addRibbonIcon("calendar-check", "Open daily review", () => void this.openView());
@@ -112,6 +115,17 @@ export default class PeriodicNoteReviewPlugin extends Plugin {
 		workspace.setActiveLeaf(leaf, { focus: true });
 	}
 
+	/** Open the week view on the weekly note being looked at, or on this week. */
+	async openWeekView() {
+		const { workspace } = this.app;
+		const file = workspace.getActiveFile();
+		const week = (file && weekStartOf(file.basename, this.settings)) || weekStartOf(todayTitle(this.settings), this.settings)!;
+		let leaf: WorkspaceLeaf | undefined = workspace.getLeavesOfType(WEEK_VIEW_TYPE)[0];
+		if (!leaf) leaf = workspace.getLeaf("tab");
+		await leaf.setViewState({ type: WEEK_VIEW_TYPE, active: true, state: { week } });
+		await workspace.revealLeaf(leaf);
+	}
+
 	private updateStatusBar() {
 		if (!this.statusEl) return;
 		const n = [...this.store.allPages.values()].filter((e) => e.needsReview && isPast(e, this.store.today)).length;
@@ -132,6 +146,9 @@ export default class PeriodicNoteReviewPlugin extends Plugin {
 		else {
 			this.updateStatusBar();
 			this.store.trigger("changed", null);
+		}
+		for (const leaf of this.app.workspace.getLeavesOfType(WEEK_VIEW_TYPE)) {
+			if (leaf.view instanceof WeekView) leaf.view.refresh();
 		}
 	}
 }

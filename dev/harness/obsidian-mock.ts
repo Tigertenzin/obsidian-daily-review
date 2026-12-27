@@ -454,3 +454,21 @@ export class AbstractInputSuggest<T> {
 	close() {}
 	setValue(_v: T) {}
 }
+
+export class Menu {
+	private el = document.createElement("div");
+	addItem(cb: (item: any) => unknown) {
+		const b = document.createElement("button");
+		b.className = "menu-item";
+		const item = {
+			setTitle: (t: string) => { b.textContent = t; return item; },
+			setChecked: (c: boolean | null) => { b.setAttribute("aria-checked", String(!!c)); return item; },
+			onClick: (f: () => unknown) => { b.addEventListener("click", () => { this.el.remove(); f(); }); return item; },
+		};
+		cb(item);
+		this.el.appendChild(b);
+		return this;
+	}
+	addSeparator() { this.el.appendChild(document.createElement("hr")); return this; }
+	showAtMouseEvent(_: MouseEvent) { this.el.className = "menu"; document.body.appendChild(this.el); return this; }
+}

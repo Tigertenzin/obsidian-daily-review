@@ -7,8 +7,8 @@ import { typeForHeading } from "./core/parse";
 import { statusFieldFor } from "./core/review";
 import {
 	DEFAULT_EXTRA_FOLDER, ExtraFolder, ExtraLayout, HighlightStyle, ItemType, Kind, KINDS, MatchMode, MissingStatus,
-	OTHER_ID, UnknownMarks,
-} from "./core/settings";
+	OTHER_ID, UnknownMarks, WEEK_DIVIDERS, WEEK_LAYOUTS, WEEK_SIDES } from "./core/settings";
+import { mirrorPages } from "./core/sizes";
 import type PeriodicNoteReviewPlugin from "./main";
 import type { NoteStore } from "./store";
 
@@ -76,13 +76,14 @@ const PATTERN_HINTS: [string, string][] = [
 	["{date}(?! draft).*", "Anything after the date, except \" draft\"."],
 ];
 
-type SettingsTabId = "notes" | "extra" | "types" | "checkboxes" | "page";
+type SettingsTabId = "notes" | "extra" | "types" | "checkboxes" | "page" | "week";
 const SETTINGS_TABS: { id: SettingsTabId; label: string }[] = [
 	{ id: "notes", label: "Notes" },
 	{ id: "extra", label: "Extra folders" },
 	{ id: "types", label: "Item types" },
 	{ id: "checkboxes", label: "Checkboxes" },
 	{ id: "page", label: "Review page" },
+	{ id: "week", label: "Week view" },
 ];
 
 export class ReviewSettingTab extends PluginSettingTab {
@@ -144,7 +145,146 @@ export class ReviewSettingTab extends PluginSettingTab {
 			case "types": this.renderTypesTab(page); break;
 			case "checkboxes": this.renderCheckboxesTab(page); break;
 			case "page": this.renderPageTab(page); break;
+			case "week": this.renderWeekTab(page); break;
 		}
+	}
+
+	private renderWeekTab(el: HTMLElement) {
+		const w = this.s.week;
+		type Key = { [K in keyof typeof w]: (typeof w)[K] extends string ? K : never }[Exclude<keyof typeof w, "banners" | "bannerEdge" | "addKind" | "layout" | "dividers" | "notesSide">];
+		const text = (name: string, desc: string, key: Key) =>
+			new Setting(el).setName(name).setDesc(desc).addText((t) => t.setValue(w[key]).onChange((v) => {
+				w[key] = v.trim();
+				this.save(false);
+			}));
+		new Setting(el).setName("Week view").setHeading();
+		const choice = <K extends "layout" | "dividers">(name: string, desc: string, key: K, options: Record<(typeof w)[K], string>) =>
+			new Setting(el).setName(name).setDesc(desc).addDropdown((d) => d.addOptions(options).setValue(w[key]).onChange((v) => {
+				w[key] = v as (typeof w)[K];
+				this.save(false);
+			}));
+		choice("Layout", "Narrow windows use fewer columns. Phones get one.", "layout", WEEK_LAYOUTS);
+		choice("Dividers", "", "dividers", WEEK_DIVIDERS);
+		new Setting(el).setName("Days and notes page").setDesc("Below 900px wide it shows as rows instead.")
+			.addDropdown((d) => d.addOptions(WEEK_SIDES).setValue(w.notesSide).onChange((v) => {
+				if (v === w.notesSide) return;
+				w.notesSide = v as typeof w.notesSide;
+				w.sizes = mirrorPages(w.sizes);
+				this.save(false);
+			}));
+		text("Goals heading", "Lines under this heading in the weekly note fill the week box.", "goalsHeading");
+		text("Weekly note template", "Used to create a missing week. Empty = the Periodic Notes template.", "weeklyTemplate");
+		text("Daily note template", "Used to create a missing day. Empty = the Periodic Notes or Daily notes template.", "dailyTemplate");
+		new Setting(el)
+			.setName("Daily banners")
+			.addDropdown((d) => d
+				.addOptions({ all: "All devices", desktop: "Desktop only", off: "Off" })
+				.setValue(w.banners)
+				.onChange((v) => {
+					w.banners = v as typeof w.banners;
+					this.save(false);
+				}));
+		text("Day banner image", "The same image for each weekday, with {ddd} for Mon to Sun, such as attachments/daily{ddd}.jpg. Leave empty to use each daily note's banner.", "dayBanner");
+		const height = (name: string, key: "bannerHeight" | "bannerHeightMobile") =>
+			new Setting(el).setName(name).setDesc("In pixels.").addText((t) => t.setValue(String(w[key])).onChange((v) => {
+				const n = Number(v);
+				if (n >= 20 && n <= 400) {
+					w[key] = n;
+					this.save(false);
+				}
+			}));
+		height("Banner height on desktop", "bannerHeight");
+		height("Banner height on phone and tablet", "bannerHeightMobile");
+		new Setting(el).setName("Banner edge").addDropdown((d) => d
+			.addOptions({ fade: "Faded", cut: "Straight" })
+			.setValue(w.bannerEdge)
+			.onChange((v) => {
+				w.bannerEdge = v as typeof w.bannerEdge;
+				this.save(false);
+			}));
+		new Setting(el).setName("Calendar in the week box").addToggle((t) => t.setValue(w.calendar).onChange((v) => {
+			w.calendar = v;
+			this.save(false);
+		}));
+		new Setting(el).setName("New items are").addDropdown((d) => d
+			.addOptions({ checkbox: "Checkboxes", bullet: "Notes" })
+			.setValue(w.addKind)
+			.onChange((v) => {
+				w.addKind = v as typeof w.addKind;
+				this.save(false);
+			}));
+		new Setting(el).setName("Date new tasks to their day").setDesc("Fills in the day as start and due date in the Tasks editor.").addToggle((t) => t.setValue(w.addDates).onChange((v) => {
+			w.addDates = v;
+			this.save(false);
+		}));
+		text("Thumbnail folder", "Small copies of banner images, with the same file names. Lighter on phones. Leave empty to use the originals.", "thumbnailFolder");
+		this.renderDayButtons(el);
+		new Setting(el).setName("Journal icons").setHeading();
+		text("Journal folder", "Leave empty for no mood or people icons.", "journalFolder");
+		text("Journal title format", "Moment.js tokens; text in [brackets] is kept as written.", "journalTitleFormat");
+		text("Mood property", "", "moodField");
+		text("Mood icon folder", "", "moodIconFolder");
+		text("Mood icon name prefix", "Icons are named prefix + mood + .png.", "moodIconPrefix");
+		text("People property", "", "peopleField");
+		text("Person icon property", "Read from the person's note.", "personIconField");
+		text("Person icon folder", "", "personIconFolder");
+		text("Person icon name suffix", "Icons are named property value + suffix + .png.", "personIconSuffix");
+	}
+
+	private renderDayButtons(el: HTMLElement) {
+		const buttons = this.s.week.dayButtons;
+		const redraw = () => {
+			this.save(false);
+			this.display();
+		};
+		new Setting(el).setName("Day buttons").setDesc("The small icons at the bottom right of each day. Icons are Lucide names, such as pen-line.").setHeading();
+		const commands = (this.app as unknown as { commands?: { commands?: Record<string, { name: string }> } }).commands?.commands ?? {};
+		buttons.forEach((b, i) => {
+			const row = new Setting(el).setName(b.label || `Button ${i + 1}`);
+			row.addDropdown((d) => d
+				.addOptions({ daily: "Daily note", journal: "Journal entry", note: "Note by date", command: "Command" })
+				.setValue(b.type)
+				.onChange((v) => {
+					b.type = v as typeof b.type;
+					b.value = "";
+					redraw();
+				}));
+			row.addText((t) => t.setPlaceholder("Icon").setValue(b.icon).onChange((v) => {
+				b.icon = v.trim();
+				this.save(false);
+			}));
+			row.addText((t) => t.setPlaceholder("Tooltip").setValue(b.label).onChange((v) => {
+				b.label = v.trim();
+				this.save(false);
+			}));
+			if (b.type === "note") {
+				row.addText((t) => t.setPlaceholder("Name {YYYY-MM-DD}").setValue(b.value).onChange((v) => {
+					b.value = v.trim();
+					this.save(false);
+				}));
+			} else if (b.type === "command") {
+				row.addDropdown((d) => {
+					d.addOption("", "Choose a command");
+					for (const [id, c] of Object.entries(commands).sort((x, y) => x[1].name.localeCompare(y[1].name))) d.addOption(id, c.name);
+					d.setValue(b.value).onChange((v) => {
+						b.value = v;
+						this.save(false);
+					});
+				});
+			}
+			row.addExtraButton((x) => x.setIcon("arrow-up").setTooltip("Move left").setDisabled(i === 0).onClick(() => {
+				[buttons[i - 1], buttons[i]] = [buttons[i], buttons[i - 1]];
+				redraw();
+			}));
+			row.addExtraButton((x) => x.setIcon("trash-2").setTooltip("Remove").onClick(() => {
+				buttons.splice(i, 1);
+				redraw();
+			}));
+		});
+		new Setting(el).addButton((b) => b.setButtonText("Add button").onClick(() => {
+			buttons.push({ type: "command", icon: "zap", label: "", value: "" });
+			redraw();
+		}));
 	}
 
 	private renderNotesTab(el: HTMLElement) {

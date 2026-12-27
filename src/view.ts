@@ -2,11 +2,12 @@ import {
 	Component, getAllTags, ItemView, Keymap, MarkdownRenderer, moment, normalizePath, Notice, Platform, Scope, setIcon, TFile, WorkspaceLeaf,
 } from "obsidian";
 import {
-	analyzeNote, domainLabel, firstLinkDomain, Item, NoteAnalysis, typeForHeading, withMark,
+	analyzeNote, domainLabel, firstLinkDomain, Item, NoteAnalysis, typeForHeading,
 } from "./core/parse";
 import { cssVarName, parseBanner, resolveRelative } from "./core/banner";
 import { ExtraEntry, extraLabel, extraStatusField } from "./core/extras";
 import { daysAgo } from "./core/periods";
+import { tasksApi, toggleLine } from "./core/toggle";
 import { gardenTag, GardenTag } from "./core/garden";
 import {
 	FILTERS, FilterId, groupLabel, isFuture, isPast, longAge, mastheadFor, matchesFilter, matchesTypeFilter,
@@ -65,10 +66,6 @@ interface ReviewTarget {
 	open: number;
 	reviewed: string;
 	unreviewed: string;
-}
-
-interface TasksApi {
-	executeToggleTaskDoneCommand(line: string, path: string): string;
 }
 
 export class ReviewView extends ItemView {
@@ -1611,39 +1608,13 @@ export class ReviewView extends ItemView {
 		if (tag) evt.preventDefault();
 	}
 
-	private tasksApi(): TasksApi | null {
-		if (!this.settings.useTasksPlugin) return null;
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		const plugins = (this.app as any).plugins;
-		const tasks = plugins?.enabledPlugins?.has("obsidian-tasks-plugin") ? plugins.plugins["obsidian-tasks-plugin"] : null;
-		const api = tasks?.apiV1;
-		return api && typeof api.executeToggleTaskDoneCommand === "function" ? api : null;
-	}
-
 	/** Check or uncheck one item in the file, after making sure its line hasn't changed. */
 	private async toggleItem(file: TFile, item: Item, li: HTMLElement) {
-		const api = item.isTask ? this.tasksApi() : null;
+		const api = item.isTask && this.settings.useTasksPlugin ? tasksApi(this.app) : null;
 		const newMark = item.state === "open" ? "x" : " ";
-		let stale = false;
-		try {
-			await this.app.vault.process(file, (data) => {
-				const parts = data.split(/(\r?\n)/);
-				const idx = item.line * 2;
-				if (parts[idx] !== item.raw) {
-					stale = true;
-					return data;
-				}
-				const eol = parts[1] ?? "\n";
-				const replaced = api ? api.executeToggleTaskDoneCommand(item.raw, file.path) : withMark(item.raw, newMark);
-				parts[idx] = replaced.replace(/\r?\n$/, "").replace(/\r?\n/g, eol);
-				return parts.join("");
-			});
-		} catch (err) {
-			console.error("Periodic Note Review: couldn't update the item", err);
-			new Notice("Couldn't update that item. See the console for details.");
-			return;
-		}
-		if (stale) {
+		const result = await toggleLine(this.app, file, item.line, item.raw, newMark, api);
+		if (result === "failed") return;
+		if (result === "stale") {
 			new Notice("The note changed since this page was drawn. It's been refreshed.");
 			void this.renderNote(true);
 			return;
