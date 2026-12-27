@@ -1556,7 +1556,8 @@
 }
 .pnr-week-chip-divider { align-self: stretch; width: 1px; margin: 2px 3px; background: var(--background-modifier-border-hover, var(--background-modifier-border)); }
 .pnr-week-body { padding: 2px 10px 8px; font-size: var(--font-ui-small); overflow-wrap: anywhere; user-select: text; }
-.pnr-week-body ul, .pnr-week-body ol { margin: 4px 0; padding-inline-start: 1.6em; }
+/* No indent of our own: Obsidian and themes already indent the list items. */
+.pnr-week-body ul, .pnr-week-body ol { margin: 4px 0; }
 .pnr-week-empty { color: var(--text-muted); padding: 6px 0; }
 .pnr-week-fold { display: none; }
 .pnr-week.cols-1 .pnr-week-box.is-foldable .pnr-week-fold {
