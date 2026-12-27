@@ -1,0 +1,29 @@
+# When a release is published on GitHub, builds the plugin and attaches
+# main.js, manifest.json and styles.css, the files Obsidian and BRAT install.
+# The release's tag must match the version in manifest.json.
+name: Release files
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Check the tag matches the manifest version
+        run: test "$(node -p "require('./manifest.json').version")" = "$TAG"
+      - run: npm test
+      - run: npm run build
+      - run: gh release upload "$TAG" main.js manifest.json styles.css --clobber
