@@ -34,7 +34,7 @@ export class NoteStore extends Events {
 	extras = new Map<string, ExtraEntry>();
 	private pageCache: Map<string, QueueEntry> | null = null;
 	private allPageCache: Map<string, QueueEntry> | null = null;
-	private notePageCache: Map<string, QueueEntry> | null = null;
+	private streamCache = new Map<string, Map<string, QueueEntry>>();
 	today = todayString();
 	ready = false;
 	/** Section-level headings per note, for the settings preview. */
@@ -78,21 +78,26 @@ export class NoteStore extends Events {
 		return this.allPageCache;
 	}
 
-	/** The periodic notes on their own, for the continuous view: no scraps, and daily notes even when hidden. */
-	get notePages(): Map<string, QueueEntry> {
-		if (!this.notePageCache) {
-			const dailyOnly = this.getSettings().streamDailyOnly;
-			const notes = [...this.entries.values()].filter((n) => !dailyOnly || n.kind === "daily");
-			this.notePageCache = buildPages(notes, [], "below", []);
+	/**
+	 * The continuous view's notes, each on its own: one extra folder's, or (with no folder) the
+	 * periodic ones. Folders and daily notes hidden from the pages still count.
+	 */
+	streamPages(folderId = ""): Map<string, QueueEntry> {
+		let pages = this.streamCache.get(folderId);
+		if (!pages) {
+			pages = folderId
+				? buildPages([], [...this.extras.values()].filter((x) => x.folderId === folderId), "pages", [])
+				: buildPages(this.entries.values(), [], "pages", []);
+			this.streamCache.set(folderId, pages);
 		}
-		return this.notePageCache;
+		return pages;
 	}
 
 	/** Rebuild the pages next time they're read (after a layout or settings change). */
 	invalidatePages(): void {
 		this.pageCache = null;
 		this.allPageCache = null;
-		this.notePageCache = null;
+		this.streamCache.clear();
 	}
 
 	/**

@@ -49,12 +49,14 @@
 	gap: var(--size-4-1);
 	min-width: 0;
 }
+/* Padding is !important on small buttons: some themes give any pressed button their full-size
+   padding, and it would grow under the pointer. */
 .pnr-view button.pnr-type-pill {
 	height: auto;
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 2px var(--size-4-2);
+	padding: 2px var(--size-4-2) !important;
 	font-size: var(--font-ui-smaller);
 	border-radius: var(--radius-l);
 	box-shadow: none;
@@ -101,7 +103,7 @@
 }
 .pnr-view button.pnr-chip {
 	height: auto;
-	padding: 2px var(--size-4-2);
+	padding: 2px var(--size-4-2) !important;
 	font-size: var(--font-ui-smaller);
 	border-radius: var(--radius-l);
 	background: var(--background-secondary);
@@ -300,7 +302,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 2px var(--size-4-2);
+	padding: 2px var(--size-4-2) !important;
 	font-size: var(--font-ui-small);
 	border-radius: var(--radius-l);
 	box-shadow: none;
@@ -532,7 +534,7 @@
 .pnr-view button.pnr-btn {
 	height: var(--pnr-btn-height);
 	min-height: 0;
-	padding-block: 0;
+	padding-block: 0 !important;
 	border-radius: var(--pnr-btn-radius);
 	corner-shape: round;
 	display: inline-flex;
@@ -812,6 +814,13 @@
 	width: var(--icon-s);
 	height: var(--icon-s);
 }
+/* A phone's top row has no room for the label and the badge. */
+.pnr-view.is-narrow .pnr-filter-toggle:has(.pnr-filter-badge) > span:nth-child(2) {
+	display: none;
+}
+.pnr-compact-row .pnr-tally-count {
+	white-space: nowrap;
+}
 .pnr-filter-badge {
 	min-width: 1.4em;
 	padding: 0 5px;
@@ -856,7 +865,7 @@
 }
 .pnr-view button.pnr-seg {
 	min-height: 36px;
-	padding: 0 var(--size-4-3);
+	padding: 0 var(--size-4-3) !important;
 	border-radius: var(--radius-m);
 	box-shadow: none;
 	border: 1px solid var(--background-modifier-border);
@@ -875,7 +884,7 @@
 }
 .pnr-view .pnr-segmented.is-small button.pnr-seg {
 	min-height: 32px;
-	padding: 0 var(--size-4-2);
+	padding: 0 var(--size-4-2) !important;
 	font-size: var(--font-ui-small);
 }
 .pnr-type-row {
@@ -1366,6 +1375,49 @@
 }
 .pnr-day-done {
 	color: var(--color-green);
+}
+/* An extra folder's notes: a card each, coloured and folded like a scrap below its daily note. */
+.pnr-view .pnr-sheet.pnr-stream.is-cards {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
+	padding: var(--size-4-4) 0 var(--pnr-stream-end, 0);
+	border: none;
+	background: none;
+}
+.pnr-day.is-scrap {
+	position: relative;
+	min-height: 0;
+	--pnr-card: color-mix(in srgb, var(--pnr-scrap-color) 9%, var(--background-primary));
+	--pnr-scrap-tint: color-mix(in srgb, var(--pnr-scrap-color) 9%, transparent);
+	background-color: var(--background-primary);
+	background-image: linear-gradient(var(--pnr-scrap-tint), var(--pnr-scrap-tint)), var(--pnr-page-pattern, none);
+	background-size: auto, var(--pnr-page-pattern-size, auto);
+	background-position: 0 0, var(--pnr-page-pattern-position, 0 0);
+	border: 1px solid color-mix(in srgb, var(--pnr-scrap-color) 35%, var(--background-modifier-border));
+	border-radius: var(--radius-l);
+}
+.pnr-day.is-scrap:last-child {
+	min-height: 0;
+	border-bottom: 1px solid color-mix(in srgb, var(--pnr-scrap-color) 35%, var(--background-modifier-border));
+}
+.pnr-day.is-scrap::after {
+	content: "";
+	position: absolute;
+	z-index: 2;
+	top: -1px;
+	right: -1px;
+	width: 22px;
+	height: 22px;
+	border-bottom-left-radius: 6px;
+	background: linear-gradient(225deg,
+		var(--background-secondary) 50%,
+		color-mix(in srgb, var(--pnr-scrap-color) 35%, var(--background-primary)) 50%);
+}
+.pnr-day.is-scrap > .pnr-day-head {
+	background-color: var(--pnr-card);
+	border-radius: calc(var(--radius-l) - 1px);
+	padding-inline-end: var(--size-4-6);
 }
 /* Nothing left to do: the date steps back. */
 .pnr-view .pnr-day.is-clear a.pnr-day-date,

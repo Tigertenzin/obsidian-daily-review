@@ -19,8 +19,9 @@ marks the note reviewed once you've dealt with them.
   while you scroll: its date (a link to the note), its emblem, and its own Mark reviewed
   button. Under it are only its open items, or all of its list items, by section. A note with
   nothing left open, or reviewed, is faded and says so. Item type filters pick the items as
-  well as the notes. Scraps are left out, and weekly, monthly and other longer notes can be
-  too ("Only daily notes"). A queue row, or `←`/`→`, scrolls to a note.
+  well as the notes. The Daily, Weekly and other
+  filters narrow it to one kind, and an extra folder's button shows that folder's notes in
+  the list instead, a card each: whole, or only their open items. A queue row, or `←`/`→`, scrolls to a note.
 - **Open items, colour-coded.** Unchecked items are highlighted by *item type*, each with
   its own colour. An item's type comes from the section heading it sits under, so for
   example everything under a "Work" heading counts as Work.

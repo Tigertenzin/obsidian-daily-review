@@ -175,8 +175,10 @@ export interface Settings {
 	viewMode: "pages" | "continuous";
 	/** The continuous view's items: open ones only, or every list item. */
 	streamItems: "open" | "all";
-	/** Leave weekly, monthly, quarterly and yearly notes out of the continuous view. */
-	streamDailyOnly: boolean;
+	/** An extra folder shown in the continuous view in place of the periodic notes. Empty = none. */
+	streamFolder: string;
+	/** An extra folder's notes in the continuous view: whole, or only their open items. */
+	streamFolderItems: "note" | "open";
 	/** View option: fold the filters at the top away behind the Filter button in wide panes too. */
 	hideFilters: boolean;
 	/** View option: keep the queue beside the page even below queueSideWidth (when there's room). */
@@ -323,7 +325,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	queuePinned: false,
 	viewMode: "pages",
 	streamItems: "open",
-	streamDailyOnly: false,
+	streamFolder: "",
+	streamFolderItems: "note",
 	hideFilters: false,
 	showEmblem: true,
 	emblemMaskVar: "--hr-crest-mask",
@@ -372,6 +375,10 @@ export function mergeSettings(saved: Partial<Settings> | null | undefined): Sett
 	const d = structuredClone(DEFAULT_SETTINGS);
 	if (!saved) return d;
 	const out: Settings = { ...d, ...saved } as Settings;
+	// 0.7.0 had a setting of its own for what is now the Daily filter.
+	const old = out as Settings & { streamDailyOnly?: boolean };
+	if (old.streamDailyOnly && out.viewFilter === "all") out.viewFilter = "daily";
+	delete old.streamDailyOnly;
 	out.kinds = { ...d.kinds };
 	for (const k of KINDS) out.kinds[k] = { ...d.kinds[k], ...(saved.kinds?.[k] ?? {}) };
 	out.other = { ...d.other, ...(saved.other ?? {}) };

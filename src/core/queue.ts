@@ -27,11 +27,12 @@ export interface QueueEntry extends NoteEntry {
 	scraps: ExtraEntry[];
 }
 
-export type FilterId = "all" | "weekdays" | "weekends" | Exclude<Kind, "daily"> | "old" | "scraps";
+export type FilterId = "all" | "weekdays" | "weekends" | Kind | "old" | "scraps";
 
 /** Kind chips shown in the top bar (the other filter ids remain available to code). */
 export const FILTERS: { id: FilterId; label: string }[] = [
 	{ id: "all", label: "All" },
+	{ id: "daily", label: "Daily" },
 	{ id: "weekly", label: "Weekly" },
 	{ id: "monthly", label: "Monthly" },
 	{ id: "quarterly", label: "Quarterly" },
@@ -75,12 +76,15 @@ export function isFuture(e: NoteEntry, today: string): boolean {
 	return e.start > today;
 }
 
-export function matchesFilter(e: NoteEntry & { scraps?: ExtraEntry[] }, f: FilterId, today: string): boolean {
+export function matchesFilter(e: NoteEntry & { note?: NoteEntry | null; scraps?: ExtraEntry[] }, f: FilterId, today: string): boolean {
 	switch (f) {
 		case "scraps":
 			return (e.scraps?.length ?? 0) > 0;
 		case "all":
 			return true;
+		case "daily":
+			// Not a day that only has scraps.
+			return e.kind === "daily" && e.note !== null;
 		case "weekdays":
 			return e.kind === "daily" && !e.isWeekend;
 		case "weekends":
@@ -209,11 +213,17 @@ export function mastheadFor(e: NoteEntry, settings: Settings): Masthead {
 }
 
 /** A note's heading in the continuous view: "Tue 24 November", with the year when it isn't this year. */
-export function streamTitle(e: NoteEntry, settings: Settings, today: string): { title: string; sub: string } {
-	const m = mastheadFor(e, settings);
-	if (e.kind !== "daily") return { title: m.headline, sub: m.kicker };
+export function streamTitle(e: QueueEntry, settings: Settings, today: string): { title: string; sub: string } {
+	if (e.kind !== "daily") {
+		const m = mastheadFor(e, settings);
+		return { title: m.headline, sub: m.kicker };
+	}
 	const year = e.start.slice(0, 4) === today.slice(0, 4) ? "" : " YYYY";
-	return { title: moment(e.start, D).format(`ddd D MMMM${year}`), sub: "" };
+	const day = moment(e.start, D).format(`ddd D MMMM${year}`);
+	if (e.note) return { title: day, sub: "" };
+	// A note from an extra folder goes by its name.
+	const x = e.scraps[0];
+	return { title: x.name, sub: x.time ? `${day}, ${x.time}` : day };
 }
 
 /** Queue group header: "November 2026"; yearly notes group under their year. */

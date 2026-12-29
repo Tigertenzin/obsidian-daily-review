@@ -52,9 +52,12 @@ interface Section {
 
 /** One note in the continuous view. Its items are drawn when it comes near the screen. */
 interface Day {
-	/** What the block was last drawn from. */
-	note: NoteEntry;
+	/** What the block was last drawn from: the page, and the note or scrap on it. */
+	entry: QueueEntry;
+	source: NoteEntry | ExtraEntry;
 	reviewed: boolean;
+	/** Its height when last measured, to notice images loading above the screen. */
+	height: number;
 	armed: boolean;
 	el: HTMLElement;
 	headEl: HTMLElement;
@@ -118,6 +121,7 @@ export class ReviewView extends ItemView {
 	private days = new Map<string, Day>();
 	private streamEl: HTMLElement | null = null;
 	private streamWatch: IntersectionObserver | null = null;
+	private streamSizes: ResizeObserver | null = null;
 	/** Whether the continuous view was last drawn, to notice it being switched on or off. */
 	private streaming = false;
 	/** Notes folded or unfolded by hand in the continuous view (reviewed ones start folded). */
@@ -162,13 +166,19 @@ export class ReviewView extends ItemView {
 		return this.settings.viewMode === "continuous";
 	}
 	private get pages(): Map<string, QueueEntry> {
-		return this.continuous ? this.store.notePages : this.store.pages;
+		return this.continuous ? this.store.streamPages(this.streamFolder?.id) : this.store.pages;
+	}
+	/** The extra folder shown in the continuous view in place of the periodic notes, if one is. */
+	private get streamFolder(): ExtraFolder | undefined {
+		if (!this.continuous || !this.settings.streamFolder) return undefined;
+		return this.settings.extraFolders.find((f) => f.id === this.settings.streamFolder && f.enabled);
 	}
 	private get sortMode(): SortMode {
 		return this.continuous ? "newest" : this.settings.sort;
 	}
 	/** The kind filter, or "all" when it's one the continuous view doesn't offer. */
 	private get kindFilter(): FilterId {
+		if (this.streamFolder) return "all";
 		return this.filterOffered(this.filter) || !this.continuous ? this.filter : "all";
 	}
 	/** Whether the top bar is one row, with the filters in a panel. */
@@ -270,9 +280,9 @@ export class ReviewView extends ItemView {
 
 	/** Notes listed in the queue: still to review (plus reviewed ones if shown), and
 	 *  future ones only while they're unfolded. Counts at the top follow the same list. */
-	private listed(withFuture = this.showFuture): QueueEntry[] {
+	private listed(withFuture = this.showFuture, pages = this.pages): QueueEntry[] {
 		const today = this.store.today;
-		return [...this.pages.values()].filter((e) =>
+		return [...pages.values()].filter((e) =>
 			(e.needsReview || this.settings.showReviewed || this.isKept(e)) && (withFuture || !isFuture(e, today)));
 	}
 
@@ -304,7 +314,7 @@ export class ReviewView extends ItemView {
 
 	/** A page that is one scrap on its own (scraps shown as their own pages). */
 	private isScrapPage(e: QueueEntry): boolean {
-		return e.note === null && this.settings.extraLayout === "pages";
+		return e.note === null && (this.continuous || this.settings.extraLayout === "pages");
 	}
 
 	private pickStartNote() {
@@ -376,6 +386,7 @@ export class ReviewView extends ItemView {
 		root.toggleClass("is-drawer", drawer);
 		root.toggleClass("can-pin", canPin);
 		this.mainEl?.style.setProperty("--pnr-main-height", `${this.mainEl.clientHeight}px`);
+		this.fitStreamEnd();
 		if (!drawer) this.setQueueOpen(false);
 		if (changed && this.topEl) {
 			this.filtersOpen = false;
@@ -473,18 +484,17 @@ export class ReviewView extends ItemView {
 
 		const controls = el.createDiv({ cls: "pnr-controls" });
 		const chips = controls.createDiv({ cls: "pnr-chips" });
-		const listed = this.listed().filter((e) => matchesTypeFilter(e, this.typeFilter));
+		const listed = this.kindPool();
 		for (const f of FILTERS) {
 			if (!this.filterOffered(f.id) && this.kindFilter !== f.id) continue;
 			const count = listed.filter((e) => matchesFilter(e, f.id, today)).length;
 			if (count === 0 && this.kindFilter !== f.id) continue;
 			const chip = chips.createEl("button", { cls: "pnr-chip" });
-			chip.toggleClass("is-active", this.kindFilter === f.id);
+			chip.toggleClass("is-active", this.kindFilter === f.id && !this.streamFolder);
 			chip.createSpan({ text: f.label });
 			chip.createSpan({ cls: "pnr-chip-count", text: String(count) });
 			chip.addEventListener("click", () => {
-				this.filter = f.id;
-				this.afterFilterChange();
+				this.pickKind(f.id);
 			});
 		}
 
@@ -498,6 +508,27 @@ export class ReviewView extends ItemView {
 		setIcon(qBtn.createSpan(), "list");
 		qBtn.createSpan({ text: `Queue ${this.visible().length}` });
 		qBtn.addEventListener("click", () => this.setQueueOpen(!this.queueOpen));
+	}
+
+	/** The notes the kind chips count. They stay the periodic ones while a folder is shown in the list. */
+	private kindPool(): QueueEntry[] {
+		return this.listed(this.showFuture, this.continuous ? this.store.streamPages() : this.pages)
+			.filter((e) => matchesTypeFilter(e, this.typeFilter));
+	}
+
+	private pickKind(id: FilterId) {
+		this.filter = id;
+		if (this.continuous) this.pickStreamFolder("");
+		else this.afterFilterChange();
+	}
+
+	/** Show an extra folder's notes in the continuous view, or ("") the periodic notes again. */
+	private pickStreamFolder(id: string) {
+		if (this.settings.streamFolder !== id) {
+			this.settings.streamFolder = id;
+			void this.plugin.saveViewOptions();
+		}
+		this.afterFilterChange();
 	}
 
 	private renderSort(parent: HTMLElement) {
@@ -532,10 +563,14 @@ export class ReviewView extends ItemView {
 		add("Continuous list", this.continuous, () => (s.viewMode = "continuous"));
 		if (this.continuous) {
 			menu.addSeparator();
-			add("Open items only", s.streamItems === "open", () => (s.streamItems = "open"));
-			add("All list items", s.streamItems === "all", () => (s.streamItems = "all"));
+			if (this.streamFolder) {
+				add("Open items only", s.streamFolderItems === "open", () => (s.streamFolderItems = "open"));
+				add("Whole notes", s.streamFolderItems === "note", () => (s.streamFolderItems = "note"));
+			} else {
+				add("Open items only", s.streamItems === "open", () => (s.streamItems = "open"));
+				add("All list items", s.streamItems === "all", () => (s.streamItems = "all"));
+			}
 			menu.addSeparator();
-			add("Only daily notes", s.streamDailyOnly, () => (s.streamDailyOnly = !s.streamDailyOnly));
 			add("Show reviewed", s.showReviewed, () => (s.showReviewed = !s.showReviewed));
 		}
 		if (!this.contentEl.hasClass("is-narrow")) {
@@ -560,14 +595,14 @@ export class ReviewView extends ItemView {
 	/** Whether a kind chip applies at all: its kind is in the review, or there are extra folders. */
 	private filterOffered(id: FilterId): boolean {
 		if (id === "all") return true;
-		if (this.continuous && (id === "scraps" || this.settings.streamDailyOnly)) return false;
+		if (this.continuous && id === "scraps") return false;
 		if (id === "scraps") return this.settings.extraFolders.some((f) => f.enabled);
 		return !!this.settings.kinds[id as Kind]?.enabled;
 	}
 
 	/** Filters that differ from the default, for the compact Filter button's badge. */
 	private activeFilterCount(): number {
-		return (this.kindFilter === "all" ? 0 : 1) + this.typeFilter.size + (this.continuous ? 0 : (this.settings.hideDailyNotes ? 1 : 0)
+		return (this.kindFilter === "all" ? 0 : 1) + this.typeFilter.size + (this.continuous ? (this.streamFolder ? 1 : 0) : (this.settings.hideDailyNotes ? 1 : 0)
 			+ this.settings.hiddenExtraFolders
 			.filter((id) => this.settings.extraFolders.some((f) => f.id === id && f.enabled)).length);
 	}
@@ -619,18 +654,17 @@ export class ReviewView extends ItemView {
 		// Kinds
 		panel.createDiv({ cls: "pnr-filter-heading", text: "Show" });
 		const kinds = panel.createDiv({ cls: "pnr-segmented" });
-		const listed = this.listed().filter((e) => matchesTypeFilter(e, this.typeFilter));
+		const listed = this.kindPool();
 		for (const f of FILTERS) {
 			if (!this.filterOffered(f.id)) continue;
 			const count = listed.filter((e) => matchesFilter(e, f.id, today)).length;
 			if (count === 0 && this.kindFilter !== f.id && f.id !== "all") continue;
 			const b = kinds.createEl("button", { cls: "pnr-seg" });
-			b.toggleClass("is-active", this.kindFilter === f.id);
+			b.toggleClass("is-active", this.kindFilter === f.id && !this.streamFolder);
 			b.createSpan({ text: f.label });
 			b.createSpan({ cls: "pnr-chip-count", text: String(count) });
 			b.addEventListener("click", () => {
-				this.filter = f.id;
-				this.afterFilterChange();
+				this.pickKind(f.id);
 			});
 		}
 
@@ -669,7 +703,11 @@ export class ReviewView extends ItemView {
 
 		// Scrap folders: Show / Hide
 		const folders = this.scrapFolders();
-		if (folders.length > 0) {
+		if (folders.length > 0 && this.continuous) {
+			panel.createDiv({ cls: "pnr-filter-heading", text: "Or an extra folder" });
+			const seg = panel.createDiv({ cls: "pnr-segmented" });
+			for (const f of folders) this.renderStreamFolder(seg, "pnr-seg", f);
+		} else if (folders.length > 0) {
 			panel.createDiv({ cls: "pnr-filter-heading", text: "Scraps" });
 			const dailyRow = panel.createDiv({ cls: "pnr-type-row" });
 			const dailyName = dailyRow.createDiv({ cls: "pnr-type-row-name" });
@@ -805,7 +843,6 @@ export class ReviewView extends ItemView {
 
 	/** Scrap folders in the review, with how many scraps each has still to review. */
 	private scrapFolders(): { folder: ExtraFolder; count: number; hidden: boolean }[] {
-		if (this.continuous) return [];
 		const hidden = new Set(this.settings.hiddenExtraFolders);
 		const counts = new Map<string, number>();
 		for (const x of this.store.extras.values()) {
@@ -818,6 +855,11 @@ export class ReviewView extends ItemView {
 
 	/** "Clear filters": show every extra folder again. */
 	private clearHiddenFolders() {
+		if (this.continuous) {
+			this.settings.streamFolder = "";
+			void this.plugin.saveViewOptions();
+			return;
+		}
 		if (this.settings.hiddenExtraFolders.length === 0 && !this.settings.hideDailyNotes) return;
 		this.settings.hiddenExtraFolders = [];
 		this.settings.hideDailyNotes = false;
@@ -842,11 +884,29 @@ export class ReviewView extends ItemView {
 		this.afterFilterChange();
 	}
 
+	/** An extra folder's button in the continuous view: shows its notes in the list, or the periodic ones again. */
+	private renderStreamFolder(parent: HTMLElement, cls: string, { folder, count }: { folder: ExtraFolder; count: number }) {
+		const shown = this.streamFolder?.id === folder.id;
+		const b = parent.createEl("button", { cls: `${cls} pnr-folder-chip` });
+		b.style.setProperty("--pnr-scrap-color", folder.color || "var(--color-yellow)");
+		b.toggleClass("is-active", shown);
+		setIcon(b.createSpan({ cls: "pnr-folder-chip-icon" }), "sticky-note");
+		b.createSpan({ text: extraLabel(folder) });
+		b.createSpan({ cls: "pnr-chip-count", text: String(count) });
+		b.setAttr("aria-pressed", shown ? "true" : "false");
+		b.setAttr("aria-label", shown ? "Click to go back to the periodic notes" : `Show ${extraLabel(folder)} in the list instead`);
+		b.addEventListener("click", () => this.pickStreamFolder(shown ? "" : folder.id));
+	}
+
 	/** One chip per extra folder: its colour, name and count; click to hide or show its scraps. */
 	private renderFolderChips(parent: HTMLElement) {
 		const folders = this.scrapFolders();
 		if (folders.length === 0) return;
 		const wrap = parent.createDiv({ cls: "pnr-folder-chips" });
+		if (this.continuous) {
+			for (const f of folders) this.renderStreamFolder(wrap, "pnr-chip", f);
+			return;
+		}
 		const hideDaily = this.settings.hideDailyNotes;
 		const daily = wrap.createEl("button", { cls: "pnr-chip pnr-folder-chip pnr-daily-chip" });
 		daily.toggleClass("is-hidden", hideDaily);
@@ -1635,7 +1695,19 @@ export class ReviewView extends ItemView {
 		const today = this.store.today;
 		const pastInFilter = this.visible().filter((e) => e.needsReview && isPast(e, today));
 		const pastAll = this.toReview();
-		if (pastAll.length === 0) {
+		const folder = this.streamFolder;
+		if (folder && pastInFilter.length === 0 && pastAll.length === 0) {
+			box.createDiv({ cls: "pnr-empty-title", text: `Nothing to review in ${extraLabel(folder)}` });
+			const n = this.pages.size;
+			if (n > 0 && !this.settings.showReviewed) {
+				box.createDiv({ text: `${n} reviewed or upcoming.` });
+				const show = box.createDiv().createEl("button", { text: "Show reviewed" });
+				show.addEventListener("click", () => {
+					this.settings.showReviewed = true;
+					void this.plugin.saveSettings(false);
+				});
+			}
+		} else if (pastAll.length === 0) {
 			box.createDiv({ cls: "pnr-empty-title", text: "Desk clear" });
 			box.createDiv({ text: "Every past note is reviewed." });
 		} else if (pastInFilter.length === 0) {
@@ -1674,6 +1746,8 @@ export class ReviewView extends ItemView {
 		if (!this.streamEl) return;
 		this.streamWatch?.disconnect();
 		this.streamWatch = null;
+		this.streamSizes?.disconnect();
+		this.streamSizes = null;
 		for (const day of this.days.values()) this.dropDay(day);
 		this.days.clear();
 		this.streamEl.remove();
@@ -1685,6 +1759,7 @@ export class ReviewView extends ItemView {
 	private dropDay(day: Day) {
 		day.token++;
 		this.streamWatch?.unobserve(day.el);
+		this.streamSizes?.unobserve(day.el);
 		if (day.component) this.removeChild(day.component);
 		day.el.remove();
 	}
@@ -1716,8 +1791,24 @@ export class ReviewView extends ItemView {
 					void this.drawDayBody(path, day);
 				}
 			}, { root: this.mainEl, rootMargin: "800px 0px" });
+			// Images loading, or the pane changing width, above what's on screen: stay in place.
+			this.streamSizes = new ResizeObserver((seen) => {
+				const top = this.mainEl.getBoundingClientRect().top;
+				let grown = 0;
+				for (const s of seen) {
+					const day = this.days.get((s.target as HTMLElement).dataset.path ?? "");
+					if (!day) continue;
+					const height = day.el.offsetHeight;
+					// Where it ended before it changed.
+					if (day.el.getBoundingClientRect().top - grown + day.height <= top + 1) grown += height - day.height;
+					day.height = height;
+				}
+				if (grown && this.mainEl.scrollTop > 4) this.mainEl.scrollTop += grown;
+				this.fitStreamEnd();
+			});
 		}
 		const list = this.streamEl;
+		list.toggleClass("is-cards", !!this.streamFolder);
 		for (const s of ["tint", "bar", "checkbox", "none"]) {
 			this.contentEl.toggleClass("pnr-highlight-" + s, s === this.settings.highlightStyle);
 		}
@@ -1729,13 +1820,13 @@ export class ReviewView extends ItemView {
 				this.days.delete(path);
 			}
 			vis.forEach((e, i) => {
-				const note = e.note ?? e;
+				const source = e.note ?? e.scraps[0];
 				let day = this.days.get(e.path);
 				const isNew = !day;
 				if (!day) {
 					const el = createDiv({ attr: { "data-path": e.path } });
 					day = {
-						note, reviewed: !e.needsReview, armed: false, el,
+						entry: e, source, height: 0, reviewed: !e.needsReview, armed: false, el,
 						headEl: el.createDiv({ cls: "pnr-day-head" }), bodyEl: el.createDiv({ cls: "pnr-day-body" }),
 						near: false, stale: true, token: 0, component: null,
 					};
@@ -1744,17 +1835,31 @@ export class ReviewView extends ItemView {
 					this.days.set(e.path, day);
 				}
 				if (list.children[i] !== day.el) list.insertBefore(day.el, list.children[i] ?? null);
-				if (isNew) this.streamWatch?.observe(day.el);
-				if (!isNew && !force && day.note === note && day.reviewed === !e.needsReview) return;
-				day.note = note;
+				if (isNew) {
+					this.streamWatch?.observe(day.el);
+					this.streamSizes?.observe(day.el);
+				}
+				day.entry = e;
+				if (!isNew && !force && day.source === source && day.reviewed === !e.needsReview) return;
+				day.source = source;
 				day.reviewed = !e.needsReview;
 				day.stale = true;
 				this.drawDayHead(e.path, day);
 				void this.drawDayBody(e.path, day);
 			});
 		});
+		for (const day of this.days.values()) day.height = day.el.offsetHeight;
+		this.fitStreamEnd();
 		if (!this.currentPath || !this.days.has(this.currentPath)) this.currentPath = this.dayAtTop();
 		this.renderActions();
+	}
+
+	/** Room under the last card for it to reach the top (without cards, the last note is stretched instead). */
+	private fitStreamEnd() {
+		const last = this.streamEl?.lastElementChild;
+		if (last instanceof HTMLElement) {
+			this.streamEl!.style.setProperty("--pnr-stream-end", `${Math.max(16, this.mainEl.clientHeight - last.offsetHeight)}px`);
+		}
 	}
 
 	private dayFolded(path: string, day: Day): boolean {
@@ -1763,7 +1868,8 @@ export class ReviewView extends ItemView {
 
 	/** A note's line in the list: its date (a link to it), what's left in it, crest and review button. */
 	private drawDayHead(path: string, day: Day) {
-		const { note: n, headEl: head } = day;
+		const { entry: n, headEl: head } = day;
+		const scrap = n.note ? null : n.scraps[0];
 		const today = this.store.today;
 		const focused = head.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.act : null;
 		day.armed = this.armed?.path === path;
@@ -1776,6 +1882,8 @@ export class ReviewView extends ItemView {
 		day.el.className = "pnr-day";
 		for (const c of extra) day.el.addClass(c);
 		day.el.toggleClass("is-band", n.kind !== "daily");
+		day.el.toggleClass("is-scrap", !!scrap);
+		if (scrap) day.el.style.setProperty("--pnr-scrap-color", this.scrapColor(scrap));
 		day.el.toggleClass("is-reviewed", day.reviewed);
 		day.el.toggleClass("is-clear", n.open === 0);
 		day.el.toggleClass("is-folded", folded);
@@ -1809,8 +1917,10 @@ export class ReviewView extends ItemView {
 		} else if (n.open === 0) meta.createSpan({ cls: "pnr-day-done", text: "Nothing left open" });
 		else meta.createSpan({ text: `${n.open} open` });
 
+		const garden = scrap ? this.gardenFor(scrap) : null;
+		if (garden) this.renderGarden(head, garden, false);
 		const maskVar = cssVarName(this.settings.emblemMaskVar);
-		if (this.settings.showEmblem && maskVar && extra.length > 0) {
+		if (!scrap && this.settings.showEmblem && maskVar && extra.length > 0) {
 			const slot = head.createDiv({ cls: "pnr-day-crest has-emblem" });
 			const emblem = slot.createDiv({ cls: "pnr-emblem", attr: { "aria-hidden": "true", "data-mask-var": maskVar } });
 			emblem.style.setProperty("--pnr-emblem-mask", `var(${maskVar})`);
@@ -1819,14 +1929,14 @@ export class ReviewView extends ItemView {
 			this.checkEmblem(slot);
 		}
 
-		if (this.settings.kinds[n.kind].canMarkReviewed) this.drawDayButton(path, day);
+		if (scrap || this.settings.kinds[n.kind].canMarkReviewed) this.drawDayButton(path, day);
 		if (focused) {
 			(head.querySelector<HTMLElement>(`[data-act="${focused}"]`) ?? this.contentEl).focus({ preventScroll: true });
 		}
 	}
 
 	private drawDayButton(path: string, day: Day) {
-		const { note: n } = day;
+		const { entry: n } = day;
 		if (day.reviewed) {
 			const back = day.headEl.createEl("button", {
 				cls: "pnr-day-unmark clickable-icon", attr: { "data-act": "unmark", "aria-label": "Mark unreviewed" },
@@ -1870,12 +1980,15 @@ export class ReviewView extends ItemView {
 		const token = ++day.token;
 		const raw = await this.app.vault.cachedRead(file);
 		if (token !== day.token) return;
-		const analysis = analyzeNote(raw, file.basename, this.settings);
+		const scrap = day.entry.note ? null : day.entry.scraps[0];
+		const folder = scrap ? this.extraFolder(scrap.folderId) : undefined;
+		const analysis = analyzeNote(raw, file.basename, this.settings, folder?.defaultType || undefined, folder?.titleFrom === "heading");
+		const whole = !!scrap && this.settings.streamFolderItems === "note";
 		// Type filters pick the items here, as well as the notes.
 		const states = [...this.typeFilter.values()];
 		const only = states.includes("include");
-		const list = listOf(analysis, this.settings, {
-			openOnly: this.settings.streamItems === "open",
+		const list = whole ? { text: analysis.renderText.trim(), items: analysis.renderedItems } : listOf(analysis, this.settings, {
+			openOnly: !!scrap || this.settings.streamItems === "open",
 			showType: (id) => (only ? this.typeFilter.get(id) === "include" : this.typeFilter.get(id) !== "exclude"),
 			keep: (it) => this.ticked.some((t) => t.path === path && it.text.startsWith(t.text)),
 		});
@@ -1900,6 +2013,7 @@ export class ReviewView extends ItemView {
 			if (list.text) day.bodyEl.appendChild(el);
 			this.decorate(el, sec, day.bodyEl);
 		});
+		day.height = day.el.offsetHeight;
 	}
 
 	/** The note at the top of the screen. */

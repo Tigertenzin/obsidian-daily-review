@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { moment } from "obsidian";
-import { describeFormat, isFuture, longAge, matchesTypeFilter, NoteEntry, openByType, rangeLabel, shortAge, sortEntries, ticksFor, TypeFilterState, weekHeading } from "../src/core/queue";
+import { describeFormat, isFuture, longAge, matchesFilter, matchesTypeFilter, NoteEntry, openByType, rangeLabel, shortAge, sortEntries, ticksFor, TypeFilterState, weekHeading } from "../src/core/queue";
 import { example } from "./fixtures";
 
 const S = example();
@@ -16,6 +16,11 @@ describe("queue", () => {
 		expect(isFuture(entry({ start: "2026-11-24", end: "2026-11-24" }), today)).toBe(true);
 		expect(isFuture(entry({ kind: "weekly", start: "2026-11-23", end: "2026-11-29" }), today)).toBe(false);
 		expect(isFuture(entry({ kind: "monthly", start: "2026-12-01", end: "2026-12-31" }), today)).toBe(true);
+	});
+	it("matches the Daily filter to daily notes, not days with only scraps", () => {
+		expect(matchesFilter(entry({}), "daily", "2026-11-23")).toBe(true);
+		expect(matchesFilter({ ...entry({}), note: null }, "daily", "2026-11-23")).toBe(false);
+		expect(matchesFilter(entry({ kind: "weekly" }), "daily", "2026-11-23")).toBe(false);
 	});
 	it("sorts by anchor, then kind", () => {
 		const d = entry({ title: "d", anchor: "2026-11-22" });

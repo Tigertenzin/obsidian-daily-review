@@ -528,12 +528,15 @@ export class ReviewSettingTab extends PluginSettingTab {
 					this.save(false);
 				}));
 		new Setting(el)
-			.setName("Only daily notes in the continuous list")
-			.setDesc("Leaves out weekly, monthly, quarterly and yearly notes. Extra folders are never in this list.")
-			.addToggle((t) => t.setValue(this.s.streamDailyOnly).onChange((v) => {
-				this.s.streamDailyOnly = v;
-				this.save(false);
-			}));
+			.setName("Extra folders in the continuous list")
+			.setDesc("Pick a folder from the filters to see its notes in the list, in place of the periodic ones.")
+			.addDropdown((d) => d
+				.addOptions({ note: "Whole notes", open: "Open items" })
+				.setValue(this.s.streamFolderItems)
+				.onChange((v) => {
+					this.s.streamFolderItems = v as typeof this.s.streamFolderItems;
+					this.save(false);
+				}));
 		new Setting(el)
 			.setName("Hide the filters at the top")
 			.setDesc("In wide panes, keeps them behind the Filter button, as in narrow panes.")
