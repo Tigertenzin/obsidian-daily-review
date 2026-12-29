@@ -1279,6 +1279,189 @@
 	color: var(--text-normal);
 }
 
+/* ------------------------------------------------------------------ continuous view */
+
+.pnr-view .pnr-view-options {
+	flex: none;
+}
+/* Wide pane with the filters hidden: the Filter panel hangs from the right, by its button. */
+.pnr-view:not(.is-narrow) .pnr-filter-panel {
+	left: auto;
+	width: min(560px, 100%);
+	border-inline-start: 1px solid var(--background-modifier-border);
+	border-end-end-radius: 0;
+}
+/* The headings stick to the very top, so no padding for items to show through above them. */
+.pnr-view.is-stream .pnr-main {
+	padding-top: 0;
+	overflow-anchor: none;
+}
+.pnr-view .pnr-sheet.pnr-stream {
+	padding: 0;
+	border-block: none;
+	border-radius: 0;
+}
+.pnr-day {
+	--pnr-day-pad: var(--size-4-6);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+/* Room for the last note to reach the top, so the queue can scroll to it. */
+.pnr-day:last-child {
+	min-height: var(--pnr-main-height, 0);
+	border-bottom: none;
+}
+.pnr-day-head {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-2) var(--pnr-day-pad) var(--size-4-2) var(--size-4-2);
+	background-color: var(--background-primary);
+	font-family: var(--font-interface);
+}
+.pnr-day.is-band > .pnr-day-head {
+	background-color: var(--background-secondary);
+}
+/* On phones and tablets a button is the band's own colour. */
+.is-mobile .pnr-view .pnr-day.is-band button.pnr-day-mark:not(.is-armed) {
+	background-color: var(--background-primary);
+}
+.pnr-view .pnr-day-fold {
+	flex: none;
+	padding: 2px;
+}
+.pnr-day-fold svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+	transition: transform 0.15s ease;
+}
+.pnr-day:not(.is-folded) .pnr-day-fold svg {
+	transform: rotate(90deg);
+}
+.pnr-day-id {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 var(--size-4-3);
+}
+.pnr-view a.pnr-day-date {
+	color: var(--text-normal);
+	font-size: var(--font-ui-large, 1.2em);
+	font-weight: var(--font-semibold);
+	text-decoration: none;
+}
+.pnr-view a.pnr-day-date:hover {
+	text-decoration: underline;
+}
+.pnr-day-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--size-4-3);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+.pnr-day-done {
+	color: var(--color-green);
+}
+/* Nothing left to do: the date steps back. */
+.pnr-view .pnr-day.is-clear a.pnr-day-date,
+.pnr-view .pnr-day.is-reviewed a.pnr-day-date {
+	color: var(--text-faint);
+	font-weight: var(--font-normal);
+}
+.pnr-day-crest {
+	flex: none;
+	--pnr-emblem-size: 26px;
+}
+.pnr-view .pnr-day-crest .pnr-emblem {
+	position: static;
+	transform: none;
+}
+.pnr-day.is-reviewed .pnr-day-crest {
+	opacity: 0.45;
+}
+.pnr-view .pnr-day-unmark {
+	flex: none;
+	color: var(--text-faint);
+}
+.pnr-view button.pnr-day-mark {
+	flex: none;
+	min-width: 0;
+	font-size: var(--font-ui-small);
+}
+.pnr-day-body {
+	padding: 0 var(--pnr-day-pad) var(--size-4-4) calc(var(--size-4-8) + var(--size-4-1));
+}
+.pnr-day-mark .pnr-mark-face > span:first-child {
+	display: inline-flex;
+}
+/* Nothing to unfold. */
+.pnr-day:not(.is-folded):has(> .pnr-day-body.is-empty) .pnr-day-fold {
+	visibility: hidden;
+}
+.pnr-day-body:empty,
+.pnr-day.is-folded > .pnr-day-body {
+	display: none;
+}
+.pnr-day-body .pnr-note > :last-child,
+.pnr-day-body .pnr-note > :last-child > ul {
+	margin-bottom: 0;
+}
+/* A settled item listed only for the open ones under it: those shouldn't look done too. */
+.pnr-view .pnr-day-body li.pnr-settled:has(.pnr-open) {
+	opacity: 1;
+	color: var(--text-faint);
+	text-decoration: none !important;
+}
+.pnr-view .pnr-day-body li.pnr-settled .pnr-open {
+	color: var(--text-normal);
+}
+/* Section headings are small labels here, in their type's colour. */
+.pnr-view .pnr-day-body .pnr-note :is(h1, h2, h3, h4, h5, h6) {
+	margin: var(--size-4-3) 0 var(--size-4-1);
+	padding: 0;
+	border: none;
+	background: none;
+	font-family: var(--font-interface);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+	line-height: var(--line-height-tight);
+	color: var(--pnr-color, var(--text-muted));
+}
+.pnr-view .pnr-day-body .pnr-note > :first-child,
+.pnr-view .pnr-day-body .pnr-note > :first-child > :is(h1, h2, h3, h4, h5, h6) {
+	margin-top: 0;
+}
+.pnr-day-body .pnr-section-label {
+	display: none;
+}
+.pnr-day-body .pnr-note :is(ul, ol) {
+	margin-block: 0;
+}
+.pnr-view.is-narrow .pnr-day {
+	--pnr-day-pad: var(--size-4-3);
+}
+.pnr-view.is-narrow .pnr-day-head {
+	padding-inline-start: var(--size-4-1);
+}
+.pnr-view.is-narrow .pnr-day-meta {
+	flex-basis: 100%;
+}
+/* Phones: just the check until it's pressed, then "Confirm" beside it. */
+.pnr-view.is-narrow button.pnr-day-mark {
+	flex: none;
+}
+.pnr-view.is-narrow .pnr-day-mark .pnr-mark-face.is-hidden,
+.pnr-view.is-narrow .pnr-day-mark:not(.is-armed) .pnr-mark-text,
+.pnr-view.is-narrow .pnr-mark-count,
+.pnr-view.is-narrow .pnr-day-head:has(.is-armed) .pnr-day-crest {
+	display: none;
+}
+
 /* Settings: pattern examples and the folder preview. */
 .pnr-settings .pnr-pattern-hints {
 	padding: 0 var(--size-4-3) var(--size-4-2) var(--size-4-6);

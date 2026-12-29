@@ -42,6 +42,8 @@ export interface NoteAnalysis {
 	renderText: string;
 	/** Items that will appear as rendered checkboxes, in document order. */
 	renderedItems: Item[];
+	/** Per line: inside a fenced code block or a comment. */
+	inCode: boolean[];
 }
 
 const FENCE_RE = /^((?:[ \t]*>)*)[ \t]{0,3}(`{3,}|~{3,})[ \t]*([^`\s]*)/;
@@ -339,6 +341,7 @@ export function analyzeNote(
 		settled,
 		renderText,
 		renderedItems: items.filter((it) => !it.hidden),
+		inCode,
 	};
 }
 

@@ -241,6 +241,112 @@ const states = [
 		const changed = (await lines()).filter((l, i) => l !== before[i]);
 		check(changed.length === 1 && changed[0].includes("[x]"), "ticking changes that one line");
 	} },
+	// The continuous view.
+	{ name: "stream-open", query: "&stream=open", run: async (p) => {
+		const d = await p.evaluate(() => {
+			const { store } = window.pnr, days = [...document.querySelectorAll(".pnr-day")];
+			return { starts: days.map((x) => store.entries.get(x.dataset.path)?.anchor), side: document.querySelector(".pnr-main").scrollWidth > document.querySelector(".pnr-main").clientWidth };
+		});
+		check(d.starts.length > 5 && d.starts.every((s, i) => s && (!i || s <= d.starts[i - 1])), "periodic notes only, newest first");
+		check(!d.side, "nothing sticks out sideways");
+	} },
+	{ name: "stream-all", query: "&stream=all", run: async (p) => {
+		check(await p.evaluate(() => [...document.querySelectorAll(".pnr-day-body")].some((b) => b.textContent.includes("Went for a run"))), "settled items show too");
+	} },
+	{ name: "stream-scrolled", query: "&stream=all", run: async (p) => {
+		await p.evaluate(() => { document.querySelector(".pnr-main").scrollTop = 260; });
+		await p.waitForTimeout(300);
+		const d = await p.evaluate(() => {
+			const main = document.querySelector(".pnr-main"), at = document.querySelector(".pnr-row.is-current")?.dataset.path;
+			const day = [...document.querySelectorAll(".pnr-day")].find((x) => x.dataset.path === at);
+			return { stuck: day?.querySelector(".pnr-day-head").getBoundingClientRect().top - main.getBoundingClientRect().top };
+		});
+		check(Math.abs(d.stuck) < 2, "the current day's heading sticks to the top");
+	} },
+	{ name: "stream-jump", query: "&stream=open", run: async (p) => {
+		const off = await p.evaluate(async () => {
+			const rows = [...document.querySelectorAll(".pnr-row")];
+			const path = rows.at(-1).dataset.path;
+			rows.at(-1).click();
+			await new Promise((r) => setTimeout(r, 500));
+			const day = [...document.querySelectorAll(".pnr-day")].find((x) => x.dataset.path === path);
+			return [day.getBoundingClientRect().top - document.querySelector(".pnr-main").getBoundingClientRect().top,
+				document.querySelector(".pnr-row.is-current").dataset.path === path];
+		});
+		check(Math.abs(off[0]) < 2 && off[1], "a queue row scrolls to its day, even the last");
+	} },
+	{ name: "stream-armed", query: "&stream=open", run: async (p) => {
+		await p.click(".pnr-day-mark >> nth=1"); await p.waitForTimeout(800);
+	} },
+	{ name: "stream-reviewed", query: "&stream=open", run: async (p) => {
+		const path = await p.evaluate(() => document.querySelectorAll(".pnr-day")[1].dataset.path);
+		const reviewed = () => p.evaluate((x) => window.pnr.notes[x].includes("reviewed: true"), path);
+		await p.click(".pnr-day-mark >> nth=1");
+		await p.waitForTimeout(100);
+		await p.click(".pnr-day-mark >> nth=1");
+		await p.waitForTimeout(400);
+		check(await reviewed(), "the button marks its own day reviewed");
+		check(await p.evaluate(() => document.querySelectorAll(".pnr-day")[1].matches(".is-reviewed.is-folded")), "the reviewed day stays, folded");
+		await p.click(".pnr-undo-btn");
+		await p.waitForTimeout(400);
+		check(!(await reviewed()), "undo takes it back");
+		await p.click(".pnr-day-mark >> nth=1");
+		await p.waitForTimeout(100);
+		await p.click(".pnr-day-mark >> nth=1");
+		await p.waitForTimeout(400);
+	} },
+	{ name: "stream-keys", query: "&stream=open", run: async (p) => {
+		const at = () => p.evaluate(() => document.querySelector(".pnr-row.is-current").dataset.path);
+		const first = await at();
+		await p.keyboard.press("j");
+		await p.waitForTimeout(200);
+		const second = await at();
+		check(second !== first, "j goes to the next day");
+		await p.keyboard.press("Enter");
+		await p.waitForTimeout(100);
+		await p.keyboard.press("Enter");
+		await p.waitForTimeout(400);
+		check(await p.evaluate((x) => window.pnr.notes[x].includes("reviewed: true"), second), "Enter twice marks the day at the top");
+		check(await at() !== second, "and moves on");
+	} },
+	{ name: "stream-tick", query: "&stream=open", run: async (p) => {
+		const count = () => p.evaluate(() => document.querySelectorAll(".pnr-day-body .task-list-item").length);
+		const was = await count();
+		const before = await p.evaluate(() => Object.values(window.pnr.notes).join("\n").split("\n"));
+		await p.evaluate(() => document.querySelector(".pnr-day-body .pnr-open input").click());
+		await p.waitForTimeout(400);
+		const after = await p.evaluate(() => Object.values(window.pnr.notes).join("\n").split("\n"));
+		check(after.filter((l, i) => l !== before[i]).length === 1, "ticking changes one line");
+		check(await count() === was, "the ticked item stays in view");
+		check(await p.evaluate(() => document.querySelector(".pnr-day").matches(".is-clear")), "a day with nothing left is faded");
+	} },
+	{ name: "stream-type", query: "&stream=open", only: (s) => s.device === "desktop", run: async (p) => {
+		await p.evaluate(() => [...document.querySelectorAll(".pnr-type-pill")].find((b) => b.textContent.includes("Media")).click());
+		await p.waitForTimeout(400);
+		check(await p.evaluate(() => [...document.querySelectorAll(".pnr-day-body .pnr-item")].every((i) => i.dataset.pnrType === "media")), "a type filter shows that type's items only");
+	} },
+	{ name: "stream-switch", query: "", run: async (p) => {
+		const pick = async (t) => {
+			await p.click(".pnr-view-options");
+			await p.evaluate((x) => [...document.querySelectorAll(".menu-item")].find((b) => b.textContent === x).click(), t);
+			await p.waitForTimeout(400);
+		};
+		await pick("Continuous list");
+		check(await p.isVisible(".pnr-stream"), "the menu switches to the list");
+		await pick("Only daily notes");
+		check(!(await p.$(".pnr-day.is-band")), "only daily notes");
+		await pick("Show reviewed");
+		check(!!(await p.$(".pnr-day.is-reviewed")), "reviewed notes shown");
+		await pick("One note per page");
+		check(!(await p.$(".pnr-stream")) && await p.isVisible(".pnr-masthead") && await p.isVisible(".pnr-actions"), "and back to pages");
+		await pick("Continuous list");
+	} },
+	{ name: "nofilters", query: "&nofilters=1", only: (s) => s.width >= 900, run: async (p) => {
+		check(!(await p.$(".pnr-chips")), "the filters are hidden");
+	} },
+	{ name: "nofilters-open", query: "&nofilters=1&stream=open", only: (s) => s.width >= 900, run: async (p) => {
+		await p.click(".pnr-filter-toggle"); await p.waitForTimeout(300);
+	} },
 	// The week view: each layout, then behaviour that has broken before.
 	{ name: "week-grid", query: "&week=1", run: async (p) => {
 		await fillsTab(p);

@@ -208,6 +208,14 @@ export function mastheadFor(e: NoteEntry, settings: Settings): Masthead {
 	}
 }
 
+/** A note's heading in the continuous view: "Tue 24 November", with the year when it isn't this year. */
+export function streamTitle(e: NoteEntry, settings: Settings, today: string): { title: string; sub: string } {
+	const m = mastheadFor(e, settings);
+	if (e.kind !== "daily") return { title: m.headline, sub: m.kicker };
+	const year = e.start.slice(0, 4) === today.slice(0, 4) ? "" : " YYYY";
+	return { title: moment(e.start, D).format(`ddd D MMMM${year}`), sub: "" };
+}
+
 /** Queue group header: "November 2026"; yearly notes group under their year. */
 export function groupLabel(e: NoteEntry): string {
 	const a = moment(e.anchor, D);

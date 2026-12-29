@@ -1,5 +1,5 @@
 import {
-	Component, getAllTags, ItemView, Keymap, MarkdownRenderer, moment, normalizePath, Notice, Platform, Scope, setIcon, TFile, WorkspaceLeaf,
+	Component, getAllTags, ItemView, Keymap, MarkdownRenderer, Menu, moment, normalizePath, Notice, Platform, Scope, setIcon, TFile, WorkspaceLeaf,
 } from "obsidian";
 import { coveredBottom } from "./bottomBar";
 import {
@@ -8,12 +8,13 @@ import {
 import { cssVarName, parseBanner, resolveRelative } from "./core/banner";
 import { ExtraEntry, extraLabel, extraStatusField } from "./core/extras";
 import { daysAgo } from "./core/periods";
+import { listOf } from "./core/list";
 import { tasksApi, toggleLine } from "./core/toggle";
 import { gardenTag, GardenTag } from "./core/garden";
 import {
 	FILTERS, FilterId, groupLabel, isFuture, isPast, longAge, mastheadFor, matchesFilter, matchesTypeFilter,
-	openByType, QueueEntry, rangeLabel, TypeFilterState,
-	shortAge, sortEntries, ticksFor, weekNumber,
+	NoteEntry, openByType, QueueEntry, rangeLabel, TypeFilterState,
+	shortAge, sortEntries, streamTitle, ticksFor, weekNumber,
 } from "./core/queue";
 import { reviewedValueFor, statusFieldFor, unreviewedValueFor, withFrontmatterValue } from "./core/review";
 import { DEFAULT_EXTRA_FOLDER, ExtraFolder, Kind, OTHER_ID, SortMode } from "./core/settings";
@@ -47,6 +48,22 @@ interface Section {
 	matched: boolean;
 	/** Its open items count toward the page: it still needs review, or nothing on the page does. */
 	counted: boolean;
+}
+
+/** One note in the continuous view. Its items are drawn when it comes near the screen. */
+interface Day {
+	/** What the block was last drawn from. */
+	note: NoteEntry;
+	reviewed: boolean;
+	armed: boolean;
+	el: HTMLElement;
+	headEl: HTMLElement;
+	bodyEl: HTMLElement;
+	near: boolean;
+	/** The items need drawing (again) once the block is near the screen. */
+	stale: boolean;
+	token: number;
+	component: Component | null;
 }
 
 /** A frontmatter write made by "Mark reviewed", with what undoing it writes back. */
@@ -97,6 +114,21 @@ export class ReviewView extends ItemView {
 	/** A page whose reviewed daily note the reader asked to see anyway. */
 	private shownNote: string | null = null;
 
+	/** The continuous view's notes, by path; empty while one note is shown per page. */
+	private days = new Map<string, Day>();
+	private streamEl: HTMLElement | null = null;
+	private streamWatch: IntersectionObserver | null = null;
+	/** Whether the continuous view was last drawn, to notice it being switched on or off. */
+	private streaming = false;
+	/** Notes folded or unfolded by hand in the continuous view (reviewed ones start folded). */
+	private dayFolds = new Map<string, boolean>();
+	/** Notes dealt with here, which stay in the list until it's filtered or opened again. */
+	private keptDays = new Set<string>();
+	/** Items checked off here, which stay visible the same way. */
+	private ticked: { path: string; text: string }[] = [];
+	private spyFrame = 0;
+	private scrollRest = 0;
+
 	/** Whether future notes are unfolded in the queue; starts from the setting. */
 	private showFuture: boolean;
 
@@ -126,6 +158,23 @@ export class ReviewView extends ItemView {
 	private get settings() {
 		return this.plugin.settings;
 	}
+	private get continuous() {
+		return this.settings.viewMode === "continuous";
+	}
+	private get pages(): Map<string, QueueEntry> {
+		return this.continuous ? this.store.notePages : this.store.pages;
+	}
+	private get sortMode(): SortMode {
+		return this.continuous ? "newest" : this.settings.sort;
+	}
+	/** The kind filter, or "all" when it's one the continuous view doesn't offer. */
+	private get kindFilter(): FilterId {
+		return this.filterOffered(this.filter) || !this.continuous ? this.filter : "all";
+	}
+	/** Whether the top bar is one row, with the filters in a panel. */
+	private get compactTop(): boolean {
+		return this.contentEl.hasClass("is-narrow") || this.settings.hideFilters;
+	}
 
 	async onOpen() {
 		const root = this.contentEl;
@@ -152,6 +201,14 @@ export class ReviewView extends ItemView {
 		mo.observe(document.body, { attributes: true, attributeFilter: ["class"] });
 		this.register(() => mo.disconnect());
 
+		ro.observe(this.mainEl);
+		this.registerDomEvent(this.mainEl, "scroll", () => {
+			if (!this.continuous || this.spyFrame) return;
+			this.spyFrame = window.requestAnimationFrame(() => {
+				this.spyFrame = 0;
+				this.followScroll();
+			});
+		}, { passive: true });
 		this.registerSwipe(this.mainEl);
 		this.registerDomEvent(document, "pointerdown", (evt: PointerEvent) => {
 			if (!this.filtersOpen) return;
@@ -163,6 +220,7 @@ export class ReviewView extends ItemView {
 		this.registerDomEvent(window, "resize", () => this.updateBottomInset());
 		this.registerEvent(this.store.on("changed", (path: string | null) => this.onStoreChanged(path)));
 
+		this.streaming = this.continuous;
 		if (this.store.ready) this.pickStartNote();
 		this.renderAll();
 	}
@@ -204,6 +262,8 @@ export class ReviewView extends ItemView {
 		if (this.armed) window.clearTimeout(this.armed.timer);
 		if (this.undo) window.clearTimeout(this.undo.timer);
 		this.noteComponent = null;
+		window.cancelAnimationFrame(this.spyFrame);
+		this.closeStream();
 	}
 
 	// ---------------------------------------------------------------- data
@@ -212,8 +272,8 @@ export class ReviewView extends ItemView {
 	 *  future ones only while they're unfolded. Counts at the top follow the same list. */
 	private listed(withFuture = this.showFuture): QueueEntry[] {
 		const today = this.store.today;
-		return [...this.store.pages.values()].filter((e) =>
-			(e.needsReview || this.settings.showReviewed) && (withFuture || !isFuture(e, today)));
+		return [...this.pages.values()].filter((e) =>
+			(e.needsReview || this.settings.showReviewed || this.isKept(e)) && (withFuture || !isFuture(e, today)));
 	}
 
 	/** The queue in its current filter and sort, future notes included or not. */
@@ -221,17 +281,21 @@ export class ReviewView extends ItemView {
 		const today = this.store.today;
 		return sortEntries(
 			this.listed(withFuture).filter((e) =>
-				matchesFilter(e, this.filter, today) && matchesTypeFilter(e, this.typeFilter)),
-			this.settings.sort,
+				matchesFilter(e, this.kindFilter, today) && (this.isKept(e) || matchesTypeFilter(e, this.typeFilter))),
+			this.sortMode,
 		);
 	}
 
+	private isKept(e: QueueEntry): boolean {
+		return this.continuous && this.keptDays.has(e.path);
+	}
+
 	private toReview(): QueueEntry[] {
-		return [...this.store.pages.values()].filter((e) => e.needsReview && isPast(e, this.store.today));
+		return [...this.pages.values()].filter((e) => e.needsReview && isPast(e, this.store.today));
 	}
 
 	private current(): QueueEntry | null {
-		return this.currentPath ? this.store.pages.get(this.currentPath) ?? null : null;
+		return this.currentPath ? this.pages.get(this.currentPath) ?? null : null;
 	}
 
 	private extraFolder(id: string): ExtraFolder | undefined {
@@ -244,6 +308,10 @@ export class ReviewView extends ItemView {
 	}
 
 	private pickStartNote() {
+		if (this.continuous) {
+			this.currentPath = this.visible()[0]?.path ?? null;
+			return;
+		}
 		const first = this.visible().find((e) => e.needsReview && isPast(e, this.store.today));
 		this.currentPath = first?.path ?? null;
 	}
@@ -251,11 +319,24 @@ export class ReviewView extends ItemView {
 	private onStoreChanged(path: string | null) {
 		if (!this.topEl) return;
 		if (path === null) {
+			// The continuous view was switched on or off, perhaps in the settings: start it at the
+			// top, and go back to pages on the note that was at the top of the list.
+			if (this.streaming !== this.continuous) {
+				this.streaming = this.continuous;
+				this.resetStream();
+				if (this.continuous) this.currentPath = null;
+			}
 			this.updateWidthClass();
 			// The page may have a new key (the layout changed, or a daily note appeared).
 			if (!this.current() && this.currentPath) this.currentPath = this.store.pageKeyFor(this.currentPath);
 			if (!this.current()) this.pickStartNote();
 			this.renderAll();
+			return;
+		}
+		if (this.continuous) {
+			this.renderTop();
+			this.renderStream(false);
+			this.renderQueue();
 			return;
 		}
 		const cur = this.current();
@@ -294,6 +375,7 @@ export class ReviewView extends ItemView {
 		root.toggleClass("is-narrow", narrow);
 		root.toggleClass("is-drawer", drawer);
 		root.toggleClass("can-pin", canPin);
+		this.mainEl?.style.setProperty("--pnr-main-height", `${this.mainEl.clientHeight}px`);
 		if (!drawer) this.setQueueOpen(false);
 		if (changed && this.topEl) {
 			this.filtersOpen = false;
@@ -378,7 +460,7 @@ export class ReviewView extends ItemView {
 	private renderTop() {
 		const el = this.topEl;
 		el.empty();
-		if (this.contentEl.hasClass("is-narrow")) {
+		if (this.compactTop) {
 			this.renderCompactTop(el);
 			return;
 		}
@@ -393,11 +475,11 @@ export class ReviewView extends ItemView {
 		const chips = controls.createDiv({ cls: "pnr-chips" });
 		const listed = this.listed().filter((e) => matchesTypeFilter(e, this.typeFilter));
 		for (const f of FILTERS) {
-			if (!this.filterOffered(f.id) && this.filter !== f.id) continue;
+			if (!this.filterOffered(f.id) && this.kindFilter !== f.id) continue;
 			const count = listed.filter((e) => matchesFilter(e, f.id, today)).length;
-			if (count === 0 && this.filter !== f.id) continue;
+			if (count === 0 && this.kindFilter !== f.id) continue;
 			const chip = chips.createEl("button", { cls: "pnr-chip" });
-			chip.toggleClass("is-active", this.filter === f.id);
+			chip.toggleClass("is-active", this.kindFilter === f.id);
 			chip.createSpan({ text: f.label });
 			chip.createSpan({ cls: "pnr-chip-count", text: String(count) });
 			chip.addEventListener("click", () => {
@@ -409,7 +491,17 @@ export class ReviewView extends ItemView {
 		this.renderFolderChips(chips);
 
 		const right = controls.createDiv({ cls: "pnr-controls-right" });
-		const sort = right.createEl("select", { cls: "dropdown pnr-sort" });
+		if (!this.continuous) this.renderSort(right);
+		this.renderViewButton(right);
+
+		const qBtn = right.createEl("button", { cls: "pnr-queue-toggle", attr: { "aria-label": "Show queue" } });
+		setIcon(qBtn.createSpan(), "list");
+		qBtn.createSpan({ text: `Queue ${this.visible().length}` });
+		qBtn.addEventListener("click", () => this.setQueueOpen(!this.queueOpen));
+	}
+
+	private renderSort(parent: HTMLElement) {
+		const sort = parent.createEl("select", { cls: "dropdown pnr-sort" });
 		for (const s of SORTS) {
 			const o = sort.createEl("option", { text: s.label, value: s.id });
 			if (s.id === this.settings.sort) o.selected = true;
@@ -418,25 +510,66 @@ export class ReviewView extends ItemView {
 			this.settings.sort = sort.value as SortMode;
 			await this.plugin.saveSettings(false);
 		});
+	}
 
-		const qBtn = right.createEl("button", { cls: "pnr-queue-toggle", attr: { "aria-label": "Show queue" } });
-		setIcon(qBtn.createSpan(), "list");
-		qBtn.createSpan({ text: `Queue ${this.visible().length}` });
-		qBtn.addEventListener("click", () => this.setQueueOpen(!this.queueOpen));
+	private renderViewButton(parent: HTMLElement) {
+		const btn = parent.createEl("button", { cls: "pnr-view-options clickable-icon", attr: { "aria-label": "View options" } });
+		setIcon(btn, "eye");
+		btn.addEventListener("click", (evt) => this.viewMenu(evt));
+	}
+
+	private viewMenu(evt: MouseEvent) {
+		const s = this.settings;
+		const menu = new Menu();
+		const add = (title: string, checked: boolean, change: () => void) => {
+			menu.addItem((i) => i.setTitle(title).setChecked(checked).onClick(() => {
+				change();
+				this.resetStream();
+				void this.plugin.saveSettings(false);
+			}));
+		};
+		add("One note per page", !this.continuous, () => (s.viewMode = "pages"));
+		add("Continuous list", this.continuous, () => (s.viewMode = "continuous"));
+		if (this.continuous) {
+			menu.addSeparator();
+			add("Open items only", s.streamItems === "open", () => (s.streamItems = "open"));
+			add("All list items", s.streamItems === "all", () => (s.streamItems = "all"));
+			menu.addSeparator();
+			add("Only daily notes", s.streamDailyOnly, () => (s.streamDailyOnly = !s.streamDailyOnly));
+			add("Show reviewed", s.showReviewed, () => (s.showReviewed = !s.showReviewed));
+		}
+		if (!this.contentEl.hasClass("is-narrow")) {
+			menu.addSeparator();
+			menu.addItem((i) => i.setTitle("Hide filters").setChecked(s.hideFilters).onClick(() => void this.toggleFilters()));
+		}
+		menu.showAtMouseEvent(evt);
+	}
+
+	async toggleContinuous() {
+		this.settings.viewMode = this.continuous ? "pages" : "continuous";
+		await this.plugin.saveSettings(false);
+	}
+
+	async toggleFilters() {
+		this.settings.hideFilters = !this.settings.hideFilters;
+		this.filtersOpen = false;
+		this.renderTop();
+		await this.plugin.saveViewOptions();
 	}
 
 	/** Whether a kind chip applies at all: its kind is in the review, or there are extra folders. */
 	private filterOffered(id: FilterId): boolean {
 		if (id === "all") return true;
+		if (this.continuous && (id === "scraps" || this.settings.streamDailyOnly)) return false;
 		if (id === "scraps") return this.settings.extraFolders.some((f) => f.enabled);
 		return !!this.settings.kinds[id as Kind]?.enabled;
 	}
 
 	/** Filters that differ from the default, for the compact Filter button's badge. */
 	private activeFilterCount(): number {
-		return (this.filter === "all" ? 0 : 1) + this.typeFilter.size + (this.settings.hideDailyNotes ? 1 : 0)
+		return (this.kindFilter === "all" ? 0 : 1) + this.typeFilter.size + (this.continuous ? 0 : (this.settings.hideDailyNotes ? 1 : 0)
 			+ this.settings.hiddenExtraFolders
-			.filter((id) => this.settings.extraFolders.some((f) => f.id === id && f.enabled)).length;
+			.filter((id) => this.settings.extraFolders.some((f) => f.id === id && f.enabled)).length);
 	}
 
 	/**
@@ -448,6 +581,7 @@ export class ReviewView extends ItemView {
 		row.createSpan({ cls: "pnr-tally-count", text: `${this.toReview().length} to review` });
 
 		const right = row.createDiv({ cls: "pnr-controls-right" });
+		this.renderViewButton(right);
 		const fBtn = right.createEl("button", { cls: "pnr-filter-toggle", attr: { "aria-label": "Filter and sort", "aria-expanded": String(this.filtersOpen) } });
 		fBtn.toggleClass("is-open", this.filtersOpen);
 		setIcon(fBtn.createSpan(), "sliders-horizontal");
@@ -489,9 +623,9 @@ export class ReviewView extends ItemView {
 		for (const f of FILTERS) {
 			if (!this.filterOffered(f.id)) continue;
 			const count = listed.filter((e) => matchesFilter(e, f.id, today)).length;
-			if (count === 0 && this.filter !== f.id && f.id !== "all") continue;
+			if (count === 0 && this.kindFilter !== f.id && f.id !== "all") continue;
 			const b = kinds.createEl("button", { cls: "pnr-seg" });
-			b.toggleClass("is-active", this.filter === f.id);
+			b.toggleClass("is-active", this.kindFilter === f.id);
 			b.createSpan({ text: f.label });
 			b.createSpan({ cls: "pnr-chip-count", text: String(count) });
 			b.addEventListener("click", () => {
@@ -501,7 +635,7 @@ export class ReviewView extends ItemView {
 		}
 
 		// Item types: Any / Only / Hide
-		const pool = this.listed().filter((e) => e.needsReview && matchesFilter(e, this.filter, today));
+		const pool = this.listed().filter((e) => e.needsReview && matchesFilter(e, this.kindFilter, today));
 		const totals = openByType(pool);
 		const ids = this.typeOrder().filter((id) => !(id === OTHER_ID && this.settings.other.hidden)
 			&& ((totals[id] ?? 0) > 0 || this.typeFilter.has(id)));
@@ -567,18 +701,12 @@ export class ReviewView extends ItemView {
 			}
 		}
 
-		// Sort
-		const sortRow = panel.createDiv({ cls: "pnr-filter-sort" });
-		sortRow.createDiv({ cls: "pnr-filter-heading", text: "Sort" });
-		const sort = sortRow.createEl("select", { cls: "dropdown pnr-sort" });
-		for (const s of SORTS) {
-			const o = sort.createEl("option", { text: s.label, value: s.id });
-			if (s.id === this.settings.sort) o.selected = true;
+		// Sort (the continuous view is always newest first)
+		if (!this.continuous) {
+			const sortRow = panel.createDiv({ cls: "pnr-filter-sort" });
+			sortRow.createDiv({ cls: "pnr-filter-heading", text: "Sort" });
+			this.renderSort(sortRow);
 		}
-		sort.addEventListener("change", async () => {
-			this.settings.sort = sort.value as SortMode;
-			await this.plugin.saveSettings(false);
-		});
 
 		const foot = panel.createDiv({ cls: "pnr-filter-foot" });
 		if (this.activeFilterCount() > 0) {
@@ -600,7 +728,7 @@ export class ReviewView extends ItemView {
 	/** One pill per item type with open items: a coloured dot and the count left. */
 	private renderTypePills(parent: HTMLElement) {
 		const today = this.store.today;
-		const pool = this.listed().filter((e) => e.needsReview && matchesFilter(e, this.filter, today));
+		const pool = this.listed().filter((e) => e.needsReview && matchesFilter(e, this.kindFilter, today));
 		const totals = openByType(pool);
 		const pills = parent.createDiv({ cls: "pnr-type-pills" });
 		for (const id of this.typeOrder()) {
@@ -632,7 +760,13 @@ export class ReviewView extends ItemView {
 	/** Keep the current note if it's still listed; otherwise go to the first one to review. */
 	private afterFilterChange() {
 		this.saveViewOptions();
+		this.resetStream();
 		const vis = this.visible();
+		if (this.continuous) {
+			this.pickStartNote();
+			this.renderAll();
+			return;
+		}
 		if (!vis.some((e) => e.path === this.currentPath)) {
 			this.currentPath = (vis.find((e) => e.needsReview && isPast(e, this.store.today)) ?? vis[0])?.path ?? null;
 		}
@@ -650,6 +784,7 @@ export class ReviewView extends ItemView {
 	/** The settings changed on another device (Obsidian Sync): take its view options and redraw. */
 	loadViewOptions() {
 		this.readViewOptions();
+		this.streaming = this.continuous;
 		if (this.topEl) {
 			this.updateWidthClass();
 			this.afterFilterChange();
@@ -670,6 +805,7 @@ export class ReviewView extends ItemView {
 
 	/** Scrap folders in the review, with how many scraps each has still to review. */
 	private scrapFolders(): { folder: ExtraFolder; count: number; hidden: boolean }[] {
+		if (this.continuous) return [];
 		const hidden = new Set(this.settings.hiddenExtraFolders);
 		const counts = new Map<string, number>();
 		for (const x of this.store.extras.values()) {
@@ -755,6 +891,7 @@ export class ReviewView extends ItemView {
 		label.appendText("Show reviewed");
 		cb.addEventListener("change", async () => {
 			this.settings.showReviewed = cb.checked;
+			this.keptDays.clear();
 			await this.plugin.saveSettings(false);
 		});
 		const close = head.createEl("button", { cls: "pnr-queue-close clickable-icon", attr: { "aria-label": "Close queue" } });
@@ -766,7 +903,7 @@ export class ReviewView extends ItemView {
 		const all = this.visible(true);
 		const current = all.filter((e) => !isFuture(e, today));
 		const future = all.filter((e) => isFuture(e, today));
-		const dateSort = this.settings.sort === "oldest" || this.settings.sort === "newest";
+		const dateSort = this.sortMode === "oldest" || this.sortMode === "newest";
 		let lastGroup = "";
 		let lastPast: boolean | null = null;
 		/** The day of the last daily row, so a scrap whose day has no note gets the day shown. */
@@ -778,7 +915,7 @@ export class ReviewView extends ItemView {
 		// when the newest come first.
 		const shownFuture = this.showFuture ? future : [];
 		const toggle = future.length > 0 ? [null] : [];
-		const order: (QueueEntry | null)[] = this.settings.sort === "newest"
+		const order: (QueueEntry | null)[] = this.sortMode === "newest"
 			? [...toggle, ...shownFuture, ...current]
 			: [...current, ...toggle, ...shownFuture];
 
@@ -844,6 +981,7 @@ export class ReviewView extends ItemView {
 		const row = list.createDiv({ cls: "pnr-row" });
 		row.setAttr("role", "button");
 		row.setAttr("tabindex", "0");
+		row.dataset.path = e.path;
 		row.toggleClass("is-current", e.path === this.currentPath);
 		row.toggleClass("is-reviewed", !e.needsReview);
 		row.toggleClass("is-band", e.kind !== "daily");
@@ -951,6 +1089,10 @@ export class ReviewView extends ItemView {
 	// ---------------------------------------------------------------- navigation
 
 	goTo(path: string | null) {
+		if (this.continuous) {
+			if (path) this.scrollToDay(path);
+			return;
+		}
 		if (path !== this.currentPath) this.shownNote = null;
 		if (this.armed && this.armed.path !== path) this.disarm(false);
 		this.currentPath = path;
@@ -1046,6 +1188,11 @@ export class ReviewView extends ItemView {
 	// ---------------------------------------------------------------- the note
 
 	private async renderNote(keepScroll: boolean) {
+		if (this.continuous) {
+			this.renderStream(true);
+			return;
+		}
+		this.closeStream();
 		const token = ++this.renderToken;
 		const e = this.current();
 		const members: { file: TFile; scrap: ExtraEntry | null; needsReview: boolean }[] = [];
@@ -1351,6 +1498,12 @@ export class ReviewView extends ItemView {
 			btn.createSpan({ text: "Undo" });
 			btn.addEventListener("click", () => void this.undoLast());
 		}
+		if (this.continuous) {
+			for (const [path, day] of this.days) {
+				if (day.armed !== (this.armed?.path === path)) this.drawDayHead(path, day);
+			}
+			return;
+		}
 		if (!e) return;
 
 		const bar = host.createDiv({ cls: "pnr-actions" });
@@ -1456,6 +1609,14 @@ export class ReviewView extends ItemView {
 			}
 		}
 		if (failed) new Notice("Couldn't undo every note. See the console for details.");
+		if (this.continuous) {
+			this.renderActions();
+			const day = this.days.get(u.page);
+			const main = this.mainEl.getBoundingClientRect();
+			const box = day?.el.getBoundingClientRect();
+			if (box && (box.bottom < main.top + 40 || box.top > main.bottom - 40)) this.scrollToDay(u.page);
+			return;
+		}
 		this.goTo(this.store.pageKeyFor(u.page) ?? u.page);
 	}
 
@@ -1490,13 +1651,308 @@ export class ReviewView extends ItemView {
 		} else {
 			box.createDiv({ cls: "pnr-empty-title", text: "Pick a note from the queue" });
 		}
-		const inProgress = [...this.store.pages.values()].filter((e) => e.needsReview && !isPast(e, today)).length;
+		const inProgress = [...this.pages.values()].filter((e) => e.needsReview && !isPast(e, today)).length;
 		if (inProgress > 0) {
 			box.createDiv({
 				cls: "pnr-empty-meta",
 				text: `${inProgress} ${inProgress === 1 ? "note is" : "notes are"} still in progress. You can open them from the queue.`,
 			});
 		}
+	}
+
+	// ---------------------------------------------------------------- the continuous view
+
+	/** Forget what was kept in view, and go back to the top of the list. */
+	private resetStream() {
+		this.keptDays.clear();
+		this.ticked = [];
+		this.dayFolds.clear();
+		if (this.continuous) this.mainEl.scrollTop = 0;
+	}
+
+	private closeStream() {
+		if (!this.streamEl) return;
+		this.streamWatch?.disconnect();
+		this.streamWatch = null;
+		for (const day of this.days.values()) this.dropDay(day);
+		this.days.clear();
+		this.streamEl.remove();
+		this.streamEl = null;
+		this.contentEl.removeClass("is-stream");
+		this.mainEl.scrollTop = 0;
+	}
+
+	private dropDay(day: Day) {
+		day.token++;
+		this.streamWatch?.unobserve(day.el);
+		if (day.component) this.removeChild(day.component);
+		day.el.remove();
+	}
+
+	/** Bring the list up to date. Notes already drawn are kept, and redrawn if they changed or with `force`. */
+	private renderStream(force: boolean) {
+		const vis = this.visible();
+		if (!this.store.ready || vis.length === 0) {
+			this.renderToken++;
+			this.closeStream();
+			this.renderEmpty();
+			return;
+		}
+		if (!this.streamEl) {
+			this.renderToken++;
+			this.sections = [];
+			if (this.noteComponent) this.removeChild(this.noteComponent);
+			this.noteComponent = null;
+			this.sheetEl.empty();
+			this.mainEl.scrollTop = 0;
+			this.contentEl.addClass("is-stream");
+			this.streamEl = this.sheetEl.createDiv({ cls: "pnr-sheet pnr-stream" });
+			this.streamWatch = new IntersectionObserver((seen) => {
+				for (const s of seen) {
+					const path = (s.target as HTMLElement).dataset.path ?? "";
+					const day = this.days.get(path);
+					if (!day) continue;
+					day.near = s.isIntersecting;
+					void this.drawDayBody(path, day);
+				}
+			}, { root: this.mainEl, rootMargin: "800px 0px" });
+		}
+		const list = this.streamEl;
+		for (const s of ["tint", "bar", "checkbox", "none"]) {
+			this.contentEl.toggleClass("pnr-highlight-" + s, s === this.settings.highlightStyle);
+		}
+		this.keepPlace(() => {
+			const listed = new Set(vis.map((e) => e.path));
+			for (const [path, day] of this.days) {
+				if (listed.has(path)) continue;
+				this.dropDay(day);
+				this.days.delete(path);
+			}
+			vis.forEach((e, i) => {
+				const note = e.note ?? e;
+				let day = this.days.get(e.path);
+				const isNew = !day;
+				if (!day) {
+					const el = createDiv({ attr: { "data-path": e.path } });
+					day = {
+						note, reviewed: !e.needsReview, armed: false, el,
+						headEl: el.createDiv({ cls: "pnr-day-head" }), bodyEl: el.createDiv({ cls: "pnr-day-body" }),
+						near: false, stale: true, token: 0, component: null,
+					};
+					// Roughly the height its items will take, so the scroll bar doesn't lurch.
+					if (e.needsReview && e.open > 0) day.bodyEl.style.minHeight = `${Math.min(e.open, 30) * 30 + 30}px`;
+					this.days.set(e.path, day);
+				}
+				if (list.children[i] !== day.el) list.insertBefore(day.el, list.children[i] ?? null);
+				if (isNew) this.streamWatch?.observe(day.el);
+				if (!isNew && !force && day.note === note && day.reviewed === !e.needsReview) return;
+				day.note = note;
+				day.reviewed = !e.needsReview;
+				day.stale = true;
+				this.drawDayHead(e.path, day);
+				void this.drawDayBody(e.path, day);
+			});
+		});
+		if (!this.currentPath || !this.days.has(this.currentPath)) this.currentPath = this.dayAtTop();
+		this.renderActions();
+	}
+
+	private dayFolded(path: string, day: Day): boolean {
+		return this.dayFolds.get(path) ?? day.reviewed;
+	}
+
+	/** A note's line in the list: its date (a link to it), what's left in it, crest and review button. */
+	private drawDayHead(path: string, day: Day) {
+		const { note: n, headEl: head } = day;
+		const today = this.store.today;
+		const focused = head.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.act : null;
+		day.armed = this.armed?.path === path;
+		const folded = this.dayFolded(path, day);
+
+		const file = this.fileAt(path);
+		const css: unknown = file ? this.app.metadataCache.getFileCache(file)?.frontmatter?.cssclasses : null;
+		const extra = (Array.isArray(css) ? css : typeof css === "string" ? css.split(/[\s,]+/) : [])
+			.filter((c): c is string => typeof c === "string" && !!c);
+		day.el.className = "pnr-day";
+		for (const c of extra) day.el.addClass(c);
+		day.el.toggleClass("is-band", n.kind !== "daily");
+		day.el.toggleClass("is-reviewed", day.reviewed);
+		day.el.toggleClass("is-clear", n.open === 0);
+		day.el.toggleClass("is-folded", folded);
+
+		head.empty();
+		const fold = head.createEl("button", { cls: "pnr-day-fold clickable-icon", attr: { "data-act": "fold" } });
+		setIcon(fold, "chevron-right");
+		fold.setAttr("aria-expanded", folded ? "false" : "true");
+		fold.setAttr("aria-label", folded ? "Show this note's items" : "Fold this note");
+		fold.addEventListener("click", () => {
+			this.dayFolds.set(path, !folded);
+			this.drawDayHead(path, day);
+			void this.drawDayBody(path, day);
+		});
+
+		const id = head.createDiv({ cls: "pnr-day-id" });
+		const { title, sub } = streamTitle(n, this.settings, today);
+		const link = id.createEl("a", { cls: "pnr-day-date", text: title, attr: { href: "#", "data-act": "open", "aria-label": `Open ${n.title}` } });
+		link.addEventListener("click", (evt) => {
+			evt.preventDefault();
+			this.openPath(path, true);
+		});
+		link.addEventListener("mouseover", (event) => this.app.workspace.trigger("hover-link", {
+			event, source: VIEW_TYPE, hoverParent: this, targetEl: link, linktext: path, sourcePath: path,
+		}));
+		const meta = id.createDiv({ cls: "pnr-day-meta" });
+		if (sub) meta.createSpan({ text: sub });
+		meta.createSpan({ text: longAge(n, today) });
+		if (day.reviewed) {
+			meta.createSpan({ cls: "pnr-day-done", text: n.open > 0 ? `Reviewed, ${n.open} left open` : "Reviewed" });
+		} else if (n.open === 0) meta.createSpan({ cls: "pnr-day-done", text: "Nothing left open" });
+		else meta.createSpan({ text: `${n.open} open` });
+
+		const maskVar = cssVarName(this.settings.emblemMaskVar);
+		if (this.settings.showEmblem && maskVar && extra.length > 0) {
+			const slot = head.createDiv({ cls: "pnr-day-crest has-emblem" });
+			const emblem = slot.createDiv({ cls: "pnr-emblem", attr: { "aria-hidden": "true", "data-mask-var": maskVar } });
+			emblem.style.setProperty("--pnr-emblem-mask", `var(${maskVar})`);
+			const colorVar = cssVarName(this.settings.emblemColorVar);
+			if (colorVar) emblem.style.setProperty("--pnr-emblem-color", `var(${colorVar}, var(--text-accent))`);
+			this.checkEmblem(slot);
+		}
+
+		if (this.settings.kinds[n.kind].canMarkReviewed) this.drawDayButton(path, day);
+		if (focused) {
+			(head.querySelector<HTMLElement>(`[data-act="${focused}"]`) ?? this.contentEl).focus({ preventScroll: true });
+		}
+	}
+
+	private drawDayButton(path: string, day: Day) {
+		const { note: n } = day;
+		if (day.reviewed) {
+			const back = day.headEl.createEl("button", {
+				cls: "pnr-day-unmark clickable-icon", attr: { "data-act": "unmark", "aria-label": "Mark unreviewed" },
+			});
+			setIcon(back, "rotate-ccw");
+			back.addEventListener("click", () => {
+				this.currentPath = path;
+				this.keptDays.add(path);
+				void this.markUnreviewed();
+			});
+			return;
+		}
+		const mark = day.headEl.createEl("button", { cls: "pnr-btn pnr-mark pnr-day-mark", attr: { "data-act": "mark" } });
+		const faces = mark.createSpan({ cls: "pnr-mark-faces" });
+		const face = (icon: string, text: string, shown: boolean) => {
+			const f = faces.createSpan({ cls: "pnr-mark-face" + (shown ? "" : " is-hidden") });
+			if (!shown) f.setAttr("aria-hidden", "true");
+			setIcon(f.createSpan(), icon);
+			return f.createSpan({ cls: "pnr-mark-text", text });
+		};
+		face("check", "Mark reviewed", !day.armed);
+		const confirm = face("check-check", "Confirm", day.armed);
+		if (n.open > 0) confirm.createSpan({ cls: "pnr-mark-count", text: ` (${n.open} open)` });
+		if (day.armed && this.armed) {
+			mark.addClass("is-armed");
+			this.addTimer(mark, CONFIRM_MS, this.armed.until - Date.now());
+			mark.setAttr("aria-label", "Click again to mark reviewed. Esc cancels.");
+		} else mark.setAttr("aria-label", `Mark ${n.title} reviewed`);
+		mark.addEventListener("click", () => {
+			this.setCurrentDay(path);
+			void this.markReviewed(false);
+		});
+	}
+
+	/** Draw a note's items, if it's near the screen and they aren't drawn already. */
+	private async drawDayBody(path: string, day: Day) {
+		if (!day.stale || !day.near || this.dayFolded(path, day)) return;
+		const file = this.fileAt(path);
+		if (!file) return;
+		day.stale = false;
+		const token = ++day.token;
+		const raw = await this.app.vault.cachedRead(file);
+		if (token !== day.token) return;
+		const analysis = analyzeNote(raw, file.basename, this.settings);
+		// Type filters pick the items here, as well as the notes.
+		const states = [...this.typeFilter.values()];
+		const only = states.includes("include");
+		const list = listOf(analysis, this.settings, {
+			openOnly: this.settings.streamItems === "open",
+			showType: (id) => (only ? this.typeFilter.get(id) === "include" : this.typeFilter.get(id) !== "exclude"),
+			keep: (it) => this.ticked.some((t) => t.path === path && it.text.startsWith(t.text)),
+		});
+		const sec: Section = {
+			file, analysis: { ...analysis, renderText: list.text, renderedItems: list.items }, itemEls: [], matched: false, counted: true,
+		};
+		const component = new Component();
+		component.load();
+		const el = createDiv({ cls: "pnr-note markdown-rendered markdown-preview-view" });
+		if (list.text) await MarkdownRenderer.render(this.app, list.text, el, file.path, component);
+		if (token !== day.token) {
+			component.unload();
+			return;
+		}
+		this.keepPlace(() => {
+			if (day.component) this.removeChild(day.component);
+			day.component = component;
+			this.addChild(component);
+			day.bodyEl.empty();
+			day.bodyEl.style.minHeight = "";
+			day.bodyEl.toggleClass("is-empty", !list.text);
+			if (list.text) day.bodyEl.appendChild(el);
+			this.decorate(el, sec, day.bodyEl);
+		});
+	}
+
+	/** The note at the top of the screen. */
+	private dayAtTop(): string | null {
+		const top = this.mainEl.getBoundingClientRect().top + 8;
+		let last: string | null = null;
+		for (const el of Array.from(this.streamEl?.children ?? [])) {
+			last = (el as HTMLElement).dataset.path ?? null;
+			if (el.getBoundingClientRect().bottom > top) break;
+		}
+		return last;
+	}
+
+	/** Change the list without moving what's on screen (WebKit doesn't anchor scrolling itself). */
+	private keepPlace(change: () => void) {
+		const main = this.mainEl;
+		if (main.scrollTop <= 4 || !this.streamEl) {
+			change();
+			return;
+		}
+		const at = this.dayAtTop();
+		const els = Array.from(this.streamEl.children) as HTMLElement[];
+		const tops = els.slice(Math.max(0, els.findIndex((el) => el.dataset.path === at)))
+			.map((el) => [el, el.getBoundingClientRect().top] as const);
+		change();
+		const still = tops.find(([el]) => el.isConnected);
+		if (!still) return;
+		// Scrolling rounds to whole pixels: carry what's left over, or many small changes drift.
+		const moved = still[0].getBoundingClientRect().top - still[1] + this.scrollRest;
+		const from = main.scrollTop;
+		if (Math.abs(moved) >= 1) main.scrollTop += moved;
+		const rest = moved - (main.scrollTop - from);
+		this.scrollRest = Math.abs(rest) < 2 ? rest : 0;
+	}
+
+	private scrollToDay(path: string) {
+		const el = this.days.get(path)?.el;
+		if (!el) return;
+		this.setCurrentDay(path);
+		this.scrollRest = 0;
+		this.mainEl.scrollTop += el.getBoundingClientRect().top - this.mainEl.getBoundingClientRect().top;
+	}
+
+	/** The queue's highlighted row follows the list as it scrolls. */
+	private followScroll() {
+		if (this.continuous && this.streamEl) this.setCurrentDay(this.dayAtTop());
+	}
+
+	private setCurrentDay(path: string | null) {
+		if (path === this.currentPath) return;
+		this.currentPath = path;
+		this.queueEl.querySelectorAll<HTMLElement>(".pnr-row").forEach((r) => r.toggleClass("is-current", r.dataset.path === path));
+		this.revealCurrentRow();
 	}
 
 	// ---------------------------------------------------------------- decorating the rendered note
@@ -1512,7 +1968,7 @@ export class ReviewView extends ItemView {
 				`Periodic Note Review: ${file.path}: ${lis.length} rendered checkboxes, ${a.renderedItems.length} parsed. ` +
 				"Highlighting and checking off are turned off for this note.",
 			);
-			sheet.querySelector(".pnr-summary")?.createDiv({
+			(sheet.querySelector(".pnr-summary") ?? noteEl).createDiv({
 				cls: "pnr-summary-warn",
 				text: `Couldn't match the checkboxes in "${file.basename}" to the note. Open the note to change them.`,
 			});
@@ -1605,6 +2061,11 @@ export class ReviewView extends ItemView {
 	private async toggleItem(file: TFile, item: Item, li: HTMLElement) {
 		const api = item.isTask && this.settings.useTasksPlugin ? tasksApi(this.app) : null;
 		const newMark = item.state === "open" ? "x" : " ";
+		if (this.continuous && newMark !== " ") {
+			// Leave it where it is, checked, rather than have it vanish under the pointer.
+			this.ticked.push({ path: file.path, text: item.text });
+			this.keptDays.add(file.path);
+		}
 		const result = await toggleLine(this.app, file, item.line, item.raw, newMark, api);
 		if (result === "failed") return;
 		if (result === "stale") {
@@ -1717,8 +2178,11 @@ export class ReviewView extends ItemView {
 		}
 	}
 
-	/** First call arms the button; a second call within CONFIRM_MS marks the page reviewed. */
-	async markReviewed() {
+	/**
+	 * First call arms the button; a second call within CONFIRM_MS marks the page reviewed.
+	 * In the continuous view, `advance` then scrolls on to the next note to review.
+	 */
+	async markReviewed(advance = true) {
 		const e = this.current();
 		if (!e || this.busy) return;
 		if (!e.needsReview) return;
@@ -1753,7 +2217,16 @@ export class ReviewView extends ItemView {
 			const timer = window.setTimeout(() => this.clearUndo(), UNDO_MS);
 			const label = this.isScrapPage(e) ? this.scrapName(e.scraps[0]) : mastheadFor(e, this.settings).headline;
 			this.undo = { page: e.path, label, writes, until: Date.now() + UNDO_MS, timer };
+			if (this.continuous) this.keptDays.add(e.path);
 			for (const w of writes) this.store.setNeedsReview(w.path, false);
+			if (this.continuous) {
+				if (advance) {
+					const vis = this.visible();
+					const next = vis.slice(vis.findIndex((x) => x.path === e.path) + 1).find((x) => x.needsReview);
+					if (next) this.scrollToDay(next.path);
+				}
+				return;
+			}
 			// Scraps still to review on this page: stay, with the reviewed note out of the way.
 			if (this.store.pages.get(e.path)?.needsReview) this.goTo(e.path);
 			else if (this.settings.showReviewed) this.goToNextAfter(e, index + 1);
@@ -1840,6 +2313,10 @@ export class ReviewView extends ItemView {
 				return;
 			}
 			const target = evt.target as HTMLElement;
+			if (this.continuous) {
+				tracking = false;
+				return;
+			}
 			// Leave sideways scrolling of wide code blocks and tables alone.
 			if (target.closest("pre, table, .pnr-chips, input, select")) {
 				tracking = false;

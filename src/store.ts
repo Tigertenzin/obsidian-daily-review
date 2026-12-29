@@ -34,6 +34,7 @@ export class NoteStore extends Events {
 	extras = new Map<string, ExtraEntry>();
 	private pageCache: Map<string, QueueEntry> | null = null;
 	private allPageCache: Map<string, QueueEntry> | null = null;
+	private notePageCache: Map<string, QueueEntry> | null = null;
 	today = todayString();
 	ready = false;
 	/** Section-level headings per note, for the settings preview. */
@@ -77,10 +78,21 @@ export class NoteStore extends Events {
 		return this.allPageCache;
 	}
 
+	/** The periodic notes on their own, for the continuous view: no scraps, and daily notes even when hidden. */
+	get notePages(): Map<string, QueueEntry> {
+		if (!this.notePageCache) {
+			const dailyOnly = this.getSettings().streamDailyOnly;
+			const notes = [...this.entries.values()].filter((n) => !dailyOnly || n.kind === "daily");
+			this.notePageCache = buildPages(notes, [], "below", []);
+		}
+		return this.notePageCache;
+	}
+
 	/** Rebuild the pages next time they're read (after a layout or settings change). */
 	invalidatePages(): void {
 		this.pageCache = null;
 		this.allPageCache = null;
+		this.notePageCache = null;
 	}
 
 	/**

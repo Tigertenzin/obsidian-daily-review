@@ -14,6 +14,13 @@ marks the note reviewed once you've dealt with them.
 - **One note per page.** Renders the note the way Obsidian does, with query blocks
   (`tasks`, `dataview`) and navigation lines stripped out so you see only that day's
   content.
+- **Or one continuous list.** The view options button (the eye at the top) switches to
+  every periodic note in a single list, newest first. Each note has a heading that sticks
+  while you scroll: its date (a link to the note), its emblem, and its own Mark reviewed
+  button. Under it are only its open items, or all of its list items, by section. A note with
+  nothing left open, or reviewed, is faded and says so. Item type filters pick the items as
+  well as the notes. Scraps are left out, and weekly, monthly and other longer notes can be
+  too ("Only daily notes"). A queue row, or `←`/`→`, scrolls to a note.
 - **Open items, colour-coded.** Unchecked items are highlighted by *item type*, each with
   its own colour. An item's type comes from the section heading it sits under, so for
   example everything under a "Work" heading counts as Work.
@@ -42,6 +49,7 @@ marks the note reviewed once you've dealt with them.
   you choose, such as 🌱 for `#garden/Sapling🌱`.
 - **Filters that stay put.** Filter by kind and by item type, show or hide each extra
   folder's scraps, and hide the daily notes to look over the scraps on their own (chips beside the kind filters, or the Filter panel on small screens).
+  In wide panes the filters can be hidden behind a Filter button (view options).
   The filters, sort, "Show reviewed" and whether Upcoming is open are saved with the
   plugin's settings, so they're remembered after a restart and, with Obsidian Sync
   syncing plugin settings, carried to your other devices.

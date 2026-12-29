@@ -171,6 +171,14 @@ export interface Settings {
 	collapseReviewedScraps: boolean;
 	/** Pane width (px) from which the queue sits beside the page; narrower, it's a drawer. */
 	queueSideWidth: number;
+	/** View option: one note per page, or every note in one list, newest first. */
+	viewMode: "pages" | "continuous";
+	/** The continuous view's items: open ones only, or every list item. */
+	streamItems: "open" | "all";
+	/** Leave weekly, monthly, quarterly and yearly notes out of the continuous view. */
+	streamDailyOnly: boolean;
+	/** View option: fold the filters at the top away behind the Filter button in wide panes too. */
+	hideFilters: boolean;
 	/** View option: keep the queue beside the page even below queueSideWidth (when there's room). */
 	queuePinned: boolean;
 	/**
@@ -313,6 +321,10 @@ export const DEFAULT_SETTINGS: Settings = {
 	collapseReviewedScraps: true,
 	queueSideWidth: 900,
 	queuePinned: false,
+	viewMode: "pages",
+	streamItems: "open",
+	streamDailyOnly: false,
+	hideFilters: false,
 	showEmblem: true,
 	emblemMaskVar: "--hr-crest-mask",
 	emblemColorVar: "--hr-crest-color",
