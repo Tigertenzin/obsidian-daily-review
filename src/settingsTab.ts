@@ -510,7 +510,7 @@ export class ReviewSettingTab extends PluginSettingTab {
 		new Setting(el).setName("View").setHeading();
 		new Setting(el)
 			.setName("Show notes as")
-			.setDesc("These are also under the view options button at the top of the review.")
+			.setDesc("These are also in the View panel at the top of the review.")
 			.addDropdown((d) => d
 				.addOptions({ pages: "One note per page", continuous: "Continuous list, newest first" })
 				.setValue(this.s.viewMode)
@@ -537,13 +537,6 @@ export class ReviewSettingTab extends PluginSettingTab {
 					this.s.streamFolderItems = v as typeof this.s.streamFolderItems;
 					this.save(false);
 				}));
-		new Setting(el)
-			.setName("Hide the filters at the top")
-			.setDesc("In wide panes, keeps them behind the Filter button, as in narrow panes.")
-			.addToggle((t) => t.setValue(this.s.hideFilters).onChange((v) => {
-				this.s.hideFilters = v;
-				this.save(false);
-			}));
 		new Setting(el).setName("The page").setHeading();
 		new Setting(el)
 			.setName("Highlight open items with")

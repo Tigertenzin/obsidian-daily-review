@@ -29,7 +29,7 @@ export default class PeriodicNoteReviewPlugin extends Plugin {
 		this.addViewCommand("mark-reviewed", "Mark current note reviewed", (v) => void v.markReviewed());
 		this.addViewCommand("open-in-editor", "Open current note in editor", (v) => v.openInEditor(true));
 		this.addViewCommand("toggle-continuous", "Switch between the continuous list and one note per page", (v) => void v.toggleContinuous());
-		this.addViewCommand("toggle-filters", "Show or hide the filters", (v) => void v.toggleFilters());
+		this.addViewCommand("toggle-filters", "Open or close the view and filter panel", (v) => v.togglePanel());
 		this.addCommand({
 			id: "toggle-extra-layout",
 			name: "Show extra notes below the daily note or as their own pages",

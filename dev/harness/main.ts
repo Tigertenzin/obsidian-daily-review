@@ -205,10 +205,9 @@ if (params.get("review") === "together") settings.scrapReview = "together";
 if (params.get("pile") === "each") settings.scrapQueueStyle = "each";
 if (params.get("daily") === "hidden") { settings.hideDailyNotes = true; settings.showReviewed = true; }
 
-// ?stream=open|all: the continuous view. ?nofilters=1: filters folded away.
+// ?stream=open|all: the continuous view.
 const stream = params.get("stream");
 if (stream) { settings.viewMode = "continuous"; settings.streamItems = stream as "open" | "all"; }
-if (params.get("nofilters")) settings.hideFilters = true;
 
 const store = new NoteStore(app, () => settings);
 metadataEvents.on("changed", (f: TFile, data: string) => void store.update(f, data));

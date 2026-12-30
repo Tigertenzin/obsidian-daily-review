@@ -1,5 +1,5 @@
 import {
-	Component, getAllTags, ItemView, Keymap, MarkdownRenderer, Menu, moment, normalizePath, Notice, Platform, Scope, setIcon, TFile, WorkspaceLeaf,
+	Component, getAllTags, ItemView, Keymap, MarkdownRenderer, moment, normalizePath, Notice, Platform, Scope, setIcon, TFile, WorkspaceLeaf,
 } from "obsidian";
 import { coveredBottom } from "./bottomBar";
 import {
@@ -17,7 +17,7 @@ import {
 	shortAge, sortEntries, streamTitle, ticksFor, weekNumber,
 } from "./core/queue";
 import { reviewedValueFor, statusFieldFor, unreviewedValueFor, withFrontmatterValue } from "./core/review";
-import { DEFAULT_EXTRA_FOLDER, ExtraFolder, Kind, OTHER_ID, SortMode } from "./core/settings";
+import { DEFAULT_EXTRA_FOLDER, ExtraFolder, Kind, OTHER_ID, Settings, SortMode } from "./core/settings";
 import type PeriodicNoteReviewPlugin from "./main";
 
 export const VIEW_TYPE = "periodic-note-review";
@@ -180,10 +180,6 @@ export class ReviewView extends ItemView {
 	private get kindFilter(): FilterId {
 		if (this.streamFolder) return "all";
 		return this.filterOffered(this.filter) || !this.continuous ? this.filter : "all";
-	}
-	/** Whether the top bar is one row, with the filters in a panel. */
-	private get compactTop(): boolean {
-		return this.contentEl.hasClass("is-narrow") || this.settings.hideFilters;
 	}
 
 	async onOpen() {
@@ -468,46 +464,61 @@ export class ReviewView extends ItemView {
 
 	// ---------------------------------------------------------------- top bar
 
+	/** One row: how many are left, what's being shown, and the View and Queue buttons. */
 	private renderTop() {
 		const el = this.topEl;
+		const scroll = el.querySelector(".pnr-filter-panel")?.scrollTop ?? 0;
 		el.empty();
-		if (this.compactTop) {
-			this.renderCompactTop(el);
-			return;
-		}
-		const n = this.toReview().length;
-		const today = this.store.today;
+		const row = el.createDiv({ cls: "pnr-compact-row" });
+		row.createSpan({ cls: "pnr-tally-count", text: `${this.toReview().length} to review` });
+		row.createSpan({ cls: "pnr-showing", text: this.showing().join(" · ") });
 
-		const tally = el.createDiv({ cls: "pnr-tally" });
-		tally.createSpan({ cls: "pnr-tally-count", text: `${n} to review` });
-		this.renderTypePills(tally);
-
-		const controls = el.createDiv({ cls: "pnr-controls" });
-		const chips = controls.createDiv({ cls: "pnr-chips" });
-		const listed = this.kindPool();
-		for (const f of FILTERS) {
-			if (!this.filterOffered(f.id) && this.kindFilter !== f.id) continue;
-			const count = listed.filter((e) => matchesFilter(e, f.id, today)).length;
-			if (count === 0 && this.kindFilter !== f.id) continue;
-			const chip = chips.createEl("button", { cls: "pnr-chip" });
-			chip.toggleClass("is-active", this.kindFilter === f.id && !this.streamFolder);
-			chip.createSpan({ text: f.label });
-			chip.createSpan({ cls: "pnr-chip-count", text: String(count) });
-			chip.addEventListener("click", () => {
-				this.pickKind(f.id);
-			});
-		}
-
-		this.renderFolderChips(chips);
-
-		const right = controls.createDiv({ cls: "pnr-controls-right" });
-		if (!this.continuous) this.renderSort(right);
-		this.renderViewButton(right);
+		const right = row.createDiv({ cls: "pnr-controls-right" });
+		const vBtn = right.createEl("button", { cls: "pnr-filter-toggle", attr: { "aria-label": "View and filters", "aria-expanded": String(this.filtersOpen) } });
+		vBtn.toggleClass("is-open", this.filtersOpen);
+		setIcon(vBtn.createSpan(), "sliders-horizontal");
+		vBtn.createSpan({ text: "View" });
+		const active = this.activeFilterCount();
+		if (active > 0) vBtn.createSpan({ cls: "pnr-filter-badge", text: String(active) });
+		vBtn.addEventListener("click", () => this.togglePanel());
 
 		const qBtn = right.createEl("button", { cls: "pnr-queue-toggle", attr: { "aria-label": "Show queue" } });
 		setIcon(qBtn.createSpan(), "list");
 		qBtn.createSpan({ text: `Queue ${this.visible().length}` });
-		qBtn.addEventListener("click", () => this.setQueueOpen(!this.queueOpen));
+		qBtn.addEventListener("click", () => {
+			this.filtersOpen = false;
+			this.renderTop();
+			this.setQueueOpen(!this.queueOpen);
+		});
+
+		if (this.filtersOpen) {
+			this.renderFilterPanel(el);
+			const panel = el.querySelector(".pnr-filter-panel");
+			if (panel) panel.scrollTop = scroll;
+		}
+	}
+
+	/** What the filters leave in view, in words, for the top row. */
+	private showing(): string[] {
+		const folder = this.streamFolder;
+		const kind = FILTERS.find((f) => f.id === this.kindFilter);
+		const out = [folder ? extraLabel(folder) : kind && kind.id !== "all" ? kind.label : "All notes"];
+		if (!this.continuous) {
+			if (this.settings.hideDailyNotes) out.push("daily notes hidden");
+			const hidden = this.scrapFolders().filter((f) => f.hidden).map((f) => extraLabel(f.folder));
+			if (hidden.length > 0) out.push(`no ${hidden.join(", ")}`);
+		}
+		for (const [state, word] of [["include", "only"], ["exclude", "not"]] as const) {
+			const types = [...this.typeFilter].filter(([, v]) => v === state).map(([id]) => this.labelFor(id));
+			if (types.length > 0) out.push(`${word} ${types.join(", ")}`);
+		}
+		return out;
+	}
+
+	/** Open or close the panel with the view options and filters. */
+	togglePanel() {
+		this.filtersOpen = !this.filtersOpen;
+		this.renderTop();
 	}
 
 	/** The notes the kind chips count. They stay the periodic ones while a folder is shown in the list. */
@@ -543,53 +554,16 @@ export class ReviewView extends ItemView {
 		});
 	}
 
-	private renderViewButton(parent: HTMLElement) {
-		const btn = parent.createEl("button", { cls: "pnr-view-options clickable-icon", attr: { "aria-label": "View options" } });
-		setIcon(btn, "eye");
-		btn.addEventListener("click", (evt) => this.viewMenu(evt));
-	}
-
-	private viewMenu(evt: MouseEvent) {
-		const s = this.settings;
-		const menu = new Menu();
-		const add = (title: string, checked: boolean, change: () => void) => {
-			menu.addItem((i) => i.setTitle(title).setChecked(checked).onClick(() => {
-				change();
-				this.resetStream();
-				void this.plugin.saveSettings(false);
-			}));
-		};
-		add("One note per page", !this.continuous, () => (s.viewMode = "pages"));
-		add("Continuous list", this.continuous, () => (s.viewMode = "continuous"));
-		if (this.continuous) {
-			menu.addSeparator();
-			if (this.streamFolder) {
-				add("Open items only", s.streamFolderItems === "open", () => (s.streamFolderItems = "open"));
-				add("Whole notes", s.streamFolderItems === "note", () => (s.streamFolderItems = "note"));
-			} else {
-				add("Open items only", s.streamItems === "open", () => (s.streamItems = "open"));
-				add("All list items", s.streamItems === "all", () => (s.streamItems = "all"));
-			}
-			menu.addSeparator();
-			add("Show reviewed", s.showReviewed, () => (s.showReviewed = !s.showReviewed));
-		}
-		if (!this.contentEl.hasClass("is-narrow")) {
-			menu.addSeparator();
-			menu.addItem((i) => i.setTitle("Hide filters").setChecked(s.hideFilters).onClick(() => void this.toggleFilters()));
-		}
-		menu.showAtMouseEvent(evt);
+	/** Change how notes are shown, and draw them afresh. */
+	private setView(change: (s: Settings) => void) {
+		change(this.settings);
+		this.resetStream();
+		void this.plugin.saveSettings(false);
 	}
 
 	async toggleContinuous() {
 		this.settings.viewMode = this.continuous ? "pages" : "continuous";
 		await this.plugin.saveSettings(false);
-	}
-
-	async toggleFilters() {
-		this.settings.hideFilters = !this.settings.hideFilters;
-		this.filtersOpen = false;
-		this.renderTop();
-		await this.plugin.saveViewOptions();
 	}
 
 	/** Whether a kind chip applies at all: its kind is in the review, or there are extra folders. */
@@ -607,39 +581,6 @@ export class ReviewView extends ItemView {
 			.filter((id) => this.settings.extraFolders.some((f) => f.id === id && f.enabled)).length);
 	}
 
-	/**
-	 * Small panes and phones: one row ("N to review", Filter, Queue). Kind, item type and
-	 * sort options live in a panel that drops down under it.
-	 */
-	private renderCompactTop(el: HTMLElement) {
-		const row = el.createDiv({ cls: "pnr-compact-row" });
-		row.createSpan({ cls: "pnr-tally-count", text: `${this.toReview().length} to review` });
-
-		const right = row.createDiv({ cls: "pnr-controls-right" });
-		this.renderViewButton(right);
-		const fBtn = right.createEl("button", { cls: "pnr-filter-toggle", attr: { "aria-label": "Filter and sort", "aria-expanded": String(this.filtersOpen) } });
-		fBtn.toggleClass("is-open", this.filtersOpen);
-		setIcon(fBtn.createSpan(), "sliders-horizontal");
-		fBtn.createSpan({ text: "Filter" });
-		const active = this.activeFilterCount();
-		if (active > 0) fBtn.createSpan({ cls: "pnr-filter-badge", text: String(active) });
-		fBtn.addEventListener("click", () => {
-			this.filtersOpen = !this.filtersOpen;
-			this.renderTop();
-		});
-
-		const qBtn = right.createEl("button", { cls: "pnr-queue-toggle", attr: { "aria-label": "Show queue" } });
-		setIcon(qBtn.createSpan(), "list");
-		qBtn.createSpan({ text: `Queue ${this.visible().length}` });
-		qBtn.addEventListener("click", () => {
-			this.filtersOpen = false;
-			this.renderTop();
-			this.setQueueOpen(!this.queueOpen);
-		});
-
-		if (this.filtersOpen) this.renderFilterPanel(el);
-	}
-
 	private renderFilterPanel(parent: HTMLElement) {
 		let panel = parent.createDiv({ cls: "pnr-filter-panel" });
 		// Fit between the top bar and the bottom of the view (above any floating nav bar).
@@ -650,6 +591,46 @@ export class ReviewView extends ItemView {
 		});
 		panel = panel.createDiv({ cls: "pnr-filter-inner" });
 		const today = this.store.today;
+
+		const choice = (label: string, options: [string, boolean, (s: Settings) => void][]) => {
+			const row = panel.createDiv({ cls: "pnr-type-row pnr-view-row" });
+			row.createDiv({ cls: "pnr-type-row-name", text: label });
+			const seg = row.createDiv({ cls: "pnr-segmented is-small" });
+			for (const [text, on, change] of options) {
+				const b = seg.createEl("button", { cls: "pnr-seg", text, attr: { "aria-pressed": String(on) } });
+				b.toggleClass("is-active", on);
+				b.addEventListener("click", () => {
+					if (!on) this.setView(change);
+				});
+			}
+		};
+		const s = this.settings;
+		panel.createDiv({ cls: "pnr-filter-heading", text: "View" });
+		choice("Notes", [
+			["One per page", !this.continuous, (x) => (x.viewMode = "pages")],
+			["Continuous", this.continuous, (x) => (x.viewMode = "continuous")],
+		]);
+		if (this.streamFolder) {
+			choice("Contents", [
+				["Whole notes", s.streamFolderItems === "note", (x) => (x.streamFolderItems = "note")],
+				["Open items", s.streamFolderItems === "open", (x) => (x.streamFolderItems = "open")],
+			]);
+		} else if (this.continuous) {
+			choice("Contents", [
+				["Open items", s.streamItems === "open", (x) => (x.streamItems = "open")],
+				["All list items", s.streamItems === "all", (x) => (x.streamItems = "all")],
+			]);
+		}
+		choice("Reviewed", [
+			["Hide", !s.showReviewed, (x) => (x.showReviewed = false)],
+			["Show", s.showReviewed, (x) => (x.showReviewed = true)],
+		]);
+		// Sort (the continuous view is always newest first)
+		if (!this.continuous) {
+			const row = panel.createDiv({ cls: "pnr-type-row pnr-view-row" });
+			row.createDiv({ cls: "pnr-type-row-name", text: "Sort" });
+			this.renderSort(row);
+		}
 
 		// Kinds
 		panel.createDiv({ cls: "pnr-filter-heading", text: "Show" });
@@ -666,6 +647,13 @@ export class ReviewView extends ItemView {
 			b.addEventListener("click", () => {
 				this.pickKind(f.id);
 			});
+		}
+
+		const folders = this.scrapFolders();
+		if (folders.length > 0 && this.continuous) {
+			panel.createDiv({ cls: "pnr-filter-heading", text: "Or an extra folder" });
+			const seg = panel.createDiv({ cls: "pnr-segmented" });
+			for (const f of folders) this.renderStreamFolder(seg, f);
 		}
 
 		// Item types: Any / Only / Hide
@@ -702,12 +690,7 @@ export class ReviewView extends ItemView {
 		}
 
 		// Scrap folders: Show / Hide
-		const folders = this.scrapFolders();
-		if (folders.length > 0 && this.continuous) {
-			panel.createDiv({ cls: "pnr-filter-heading", text: "Or an extra folder" });
-			const seg = panel.createDiv({ cls: "pnr-segmented" });
-			for (const f of folders) this.renderStreamFolder(seg, "pnr-seg", f);
-		} else if (folders.length > 0) {
+		if (folders.length > 0 && !this.continuous) {
 			panel.createDiv({ cls: "pnr-filter-heading", text: "Scraps" });
 			const dailyRow = panel.createDiv({ cls: "pnr-type-row" });
 			const dailyName = dailyRow.createDiv({ cls: "pnr-type-row-name" });
@@ -739,13 +722,6 @@ export class ReviewView extends ItemView {
 			}
 		}
 
-		// Sort (the continuous view is always newest first)
-		if (!this.continuous) {
-			const sortRow = panel.createDiv({ cls: "pnr-filter-sort" });
-			sortRow.createDiv({ cls: "pnr-filter-heading", text: "Sort" });
-			this.renderSort(sortRow);
-		}
-
 		const foot = panel.createDiv({ cls: "pnr-filter-foot" });
 		if (this.activeFilterCount() > 0) {
 			const clear = foot.createEl("button", { cls: "pnr-filter-clear", text: "Clear filters" });
@@ -761,38 +737,6 @@ export class ReviewView extends ItemView {
 			this.filtersOpen = false;
 			this.renderTop();
 		});
-	}
-
-	/** One pill per item type with open items: a coloured dot and the count left. */
-	private renderTypePills(parent: HTMLElement) {
-		const today = this.store.today;
-		const pool = this.listed().filter((e) => e.needsReview && matchesFilter(e, this.kindFilter, today));
-		const totals = openByType(pool);
-		const pills = parent.createDiv({ cls: "pnr-type-pills" });
-		for (const id of this.typeOrder()) {
-			if (id === OTHER_ID && this.settings.other.hidden) continue;
-			const state = this.typeFilter.get(id);
-			const count = totals[id] ?? 0;
-			if (count === 0 && !state) continue;
-			const label = this.labelFor(id);
-			const pill = pills.createEl("button", { cls: "pnr-type-pill" });
-			pill.style.setProperty("--pnr-color", this.colorFor(id));
-			if (state) pill.addClass(`is-${state}`);
-			pill.createSpan({ cls: "pnr-type-dot" });
-			pill.createSpan({ cls: "pnr-type-pill-label", text: label });
-			pill.createSpan({ cls: "pnr-type-pill-count", text: String(count) });
-			pill.setAttr("aria-label",
-				state === "include" ? `Showing only notes with ${label} open. Click to hide notes with only ${label} left.`
-				: state === "exclude" ? `Hiding notes with only ${label} left. Click to show everything.`
-				: `${count} ${label} open. Click to show only notes with ${label} open.`);
-			pill.setAttr("aria-pressed", state ? "true" : "false");
-			pill.addEventListener("click", () => {
-				if (!state) this.typeFilter.set(id, "include");
-				else if (state === "include") this.typeFilter.set(id, "exclude");
-				else this.typeFilter.delete(id);
-				this.afterFilterChange();
-			});
-		}
 	}
 
 	/** Keep the current note if it's still listed; otherwise go to the first one to review. */
@@ -885,9 +829,9 @@ export class ReviewView extends ItemView {
 	}
 
 	/** An extra folder's button in the continuous view: shows its notes in the list, or the periodic ones again. */
-	private renderStreamFolder(parent: HTMLElement, cls: string, { folder, count }: { folder: ExtraFolder; count: number }) {
+	private renderStreamFolder(parent: HTMLElement, { folder, count }: { folder: ExtraFolder; count: number }) {
 		const shown = this.streamFolder?.id === folder.id;
-		const b = parent.createEl("button", { cls: `${cls} pnr-folder-chip` });
+		const b = parent.createEl("button", { cls: "pnr-seg pnr-folder-chip" });
 		b.style.setProperty("--pnr-scrap-color", folder.color || "var(--color-yellow)");
 		b.toggleClass("is-active", shown);
 		setIcon(b.createSpan({ cls: "pnr-folder-chip-icon" }), "sticky-note");
@@ -896,36 +840,6 @@ export class ReviewView extends ItemView {
 		b.setAttr("aria-pressed", shown ? "true" : "false");
 		b.setAttr("aria-label", shown ? "Click to go back to the periodic notes" : `Show ${extraLabel(folder)} in the list instead`);
 		b.addEventListener("click", () => this.pickStreamFolder(shown ? "" : folder.id));
-	}
-
-	/** One chip per extra folder: its colour, name and count; click to hide or show its scraps. */
-	private renderFolderChips(parent: HTMLElement) {
-		const folders = this.scrapFolders();
-		if (folders.length === 0) return;
-		const wrap = parent.createDiv({ cls: "pnr-folder-chips" });
-		if (this.continuous) {
-			for (const f of folders) this.renderStreamFolder(wrap, "pnr-chip", f);
-			return;
-		}
-		const hideDaily = this.settings.hideDailyNotes;
-		const daily = wrap.createEl("button", { cls: "pnr-chip pnr-folder-chip pnr-daily-chip" });
-		daily.toggleClass("is-hidden", hideDaily);
-		setIcon(daily.createSpan({ cls: "pnr-folder-chip-icon" }), hideDaily ? "eye-off" : "calendar-days");
-		daily.createSpan({ text: "Daily notes" });
-		daily.setAttr("aria-pressed", hideDaily ? "false" : "true");
-		daily.setAttr("aria-label", hideDaily ? "Daily notes are hidden. Click to show them." : "Click to hide daily notes and look over the scraps on their own");
-		daily.addEventListener("click", () => void this.setDailyHidden(!hideDaily));
-		for (const { folder, count, hidden } of folders) {
-			const chip = wrap.createEl("button", { cls: "pnr-chip pnr-folder-chip" });
-			chip.style.setProperty("--pnr-scrap-color", folder.color || "var(--color-yellow)");
-			chip.toggleClass("is-hidden", hidden);
-			setIcon(chip.createSpan({ cls: "pnr-folder-chip-icon" }), hidden ? "eye-off" : "sticky-note");
-			chip.createSpan({ text: extraLabel(folder) });
-			chip.createSpan({ cls: "pnr-chip-count", text: String(count) });
-			chip.setAttr("aria-pressed", hidden ? "false" : "true");
-			chip.setAttr("aria-label", hidden ? `${extraLabel(folder)} is hidden. Click to show its scraps.` : `Click to hide ${extraLabel(folder)} scraps`);
-			chip.addEventListener("click", () => void this.setFolderHidden(folder.id, !hidden));
-		}
 	}
 
 	// ---------------------------------------------------------------- queue
@@ -2432,7 +2346,7 @@ export class ReviewView extends ItemView {
 				return;
 			}
 			// Leave sideways scrolling of wide code blocks and tables alone.
-			if (target.closest("pre, table, .pnr-chips, input, select")) {
+			if (target.closest("pre, table, input, select")) {
 				tracking = false;
 				return;
 			}

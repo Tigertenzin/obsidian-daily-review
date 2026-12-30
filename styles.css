@@ -33,90 +33,11 @@
 	border-bottom: 1px solid var(--background-modifier-border);
 	min-width: 0;
 }
-.pnr-tally {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--size-4-1) var(--size-4-3);
-	min-width: 0;
-}
 .pnr-tally-count {
 	font-weight: var(--font-semibold);
 }
-.pnr-type-pills {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--size-4-1);
-	min-width: 0;
-}
-/* Padding is !important on small buttons: some themes give any pressed button their full-size
-   padding, and it would grow under the pointer. */
-.pnr-view button.pnr-type-pill {
-	height: auto;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 2px var(--size-4-2) !important;
-	font-size: var(--font-ui-smaller);
-	border-radius: var(--radius-l);
-	box-shadow: none;
-	background: transparent;
-	border: 1px solid var(--background-modifier-border);
-	color: var(--text-muted);
-	white-space: nowrap;
-}
 .pnr-type-pill-count {
 	font-variant-numeric: tabular-nums;
-	color: var(--text-normal);
-}
-/* First click: only notes with this type open */
-.pnr-view button.pnr-type-pill.is-include {
-	background: color-mix(in srgb, var(--pnr-color) 18%, transparent);
-	border-color: var(--pnr-color);
-	color: var(--text-normal);
-}
-/* Second click: notes with only this type left are hidden */
-.pnr-view button.pnr-type-pill.is-exclude {
-	border-style: dashed;
-	border-color: var(--pnr-color);
-}
-.pnr-type-pill.is-exclude .pnr-type-pill-label {
-	text-decoration: line-through;
-}
-.pnr-type-pill.is-exclude .pnr-type-dot {
-	background: transparent;
-	box-shadow: inset 0 0 0 1.5px var(--pnr-color);
-}
-.pnr-controls {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--size-4-2);
-	min-width: 0;
-}
-.pnr-chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--size-4-1);
-	min-width: 0;
-	flex: 1 1 auto;
-}
-.pnr-view button.pnr-chip {
-	height: auto;
-	padding: 2px var(--size-4-2) !important;
-	font-size: var(--font-ui-smaller);
-	border-radius: var(--radius-l);
-	background: var(--background-secondary);
-	box-shadow: none;
-	border: 1px solid var(--background-modifier-border);
-	color: var(--text-muted);
-	white-space: nowrap;
-}
-/* Not filled with the accent: some themes restyle button backgrounds, and white
-   accent text then disappears. A tint plus an accent border reads in any theme. */
-.pnr-view button.pnr-chip.is-active {
-	background-color: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-primary));
-	border-color: var(--interactive-accent);
 	color: var(--text-normal);
 }
 .pnr-chip-count {
@@ -798,6 +719,21 @@
 	gap: var(--size-4-2);
 	min-width: 0;
 }
+/* What's being shown, in words. Narrow panes only have room for the button's badge. */
+.pnr-showing {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+.pnr-view.is-narrow .pnr-showing {
+	display: none;
+}
+.pnr-view-row .pnr-sort {
+	width: auto;
+}
 .pnr-compact-row .pnr-controls-right {
 	flex: none;
 }
@@ -813,10 +749,6 @@
 .pnr-filter-toggle svg {
 	width: var(--icon-s);
 	height: var(--icon-s);
-}
-/* A phone's top row has no room for the label and the badge. */
-.pnr-view.is-narrow .pnr-filter-toggle:has(.pnr-filter-badge) > span:nth-child(2) {
-	display: none;
 }
 .pnr-compact-row .pnr-tally-count {
 	white-space: nowrap;
@@ -863,6 +795,8 @@
 	flex-wrap: wrap;
 	gap: var(--size-4-1);
 }
+/* Padding is !important on small buttons: some themes give any pressed button their full-size
+   padding, and it would grow under the pointer. */
 .pnr-view button.pnr-seg {
 	min-height: 36px;
 	padding: 0 var(--size-4-3) !important;
@@ -873,6 +807,8 @@
 	color: var(--text-muted);
 	white-space: nowrap;
 }
+/* Not filled with the accent: some themes restyle button backgrounds, and white
+   accent text then disappears. A tint plus an accent border reads in any theme. */
 .pnr-view button.pnr-seg.is-active {
 	background-color: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-primary));
 	border-color: var(--interactive-accent);
@@ -902,12 +838,8 @@
 	overflow-wrap: anywhere;
 }
 .pnr-type-row .pnr-segmented.is-small button.pnr-seg.is-active {
-	border-color: var(--pnr-color);
-	background-color: color-mix(in srgb, var(--pnr-color) 18%, var(--background-primary));
-}
-.pnr-filter-sort .pnr-sort {
-	width: 100%;
-	margin-top: var(--size-4-1);
+	border-color: var(--pnr-color, var(--interactive-accent));
+	background-color: color-mix(in srgb, var(--pnr-color, var(--interactive-accent)) 18%, var(--background-primary));
 }
 .pnr-filter-foot {
 	position: sticky;
@@ -1290,10 +1222,7 @@
 
 /* ------------------------------------------------------------------ continuous view */
 
-.pnr-view .pnr-view-options {
-	flex: none;
-}
-/* Wide pane with the filters hidden: the Filter panel hangs from the right, by its button. */
+/* Wide pane: the View panel hangs from the right, by its button. */
 .pnr-view:not(.is-narrow) .pnr-filter-panel {
 	left: auto;
 	width: min(560px, 100%);
@@ -1635,14 +1564,6 @@
 }
 
 /* Extra folder chips beside the kind chips: click to hide or show a folder's scraps. */
-.pnr-folder-chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--size-4-1);
-	padding-inline-start: var(--size-4-2);
-	margin-inline-start: var(--size-4-1);
-	border-inline-start: 1px solid var(--background-modifier-border);
-}
 .pnr-view button.pnr-folder-chip {
 	display: inline-flex;
 	align-items: center;
@@ -1657,13 +1578,6 @@
 .pnr-folder-row-icon svg {
 	width: 12px;
 	height: 12px;
-}
-.pnr-view button.pnr-folder-chip.is-hidden {
-	opacity: 0.6;
-	text-decoration: line-through;
-}
-.pnr-view button.pnr-folder-chip.is-hidden .pnr-folder-chip-icon {
-	color: var(--text-faint);
 }
 
 /* A reviewed scrap folded down to its title bar. */

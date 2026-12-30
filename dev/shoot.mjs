@@ -82,7 +82,7 @@ const states = [
 	{ name: "initial", run: async () => {} },
 	{ name: "armed", run: async (p) => { await p.click(mark); await p.waitForTimeout(1500); } },
 	{ name: "undo", run: async (p) => { await p.click(mark); await p.waitForTimeout(300); await p.click(mark); await p.waitForTimeout(1800); } },
-	{ name: "filters-open", only: (s) => s.width < 900, run: async (p) => { await p.click(".pnr-filter-toggle"); await p.waitForTimeout(300); } },
+	{ name: "filters-open", run: async (p) => { await p.click(".pnr-filter-toggle"); await p.waitForTimeout(300); } },
 	{ name: "filtered", only: (s) => s.width < 900, run: async (p) => {
 		await p.click(".pnr-filter-toggle");
 		await p.evaluate(() => document.querySelectorAll(".pnr-type-row")[1].querySelectorAll(".pnr-seg")[1].click());
@@ -155,13 +155,9 @@ const states = [
 	} },
 	// One extra folder hidden (desktop: chips; narrow: the filter panel).
 	{ name: "scraps-folder-hidden", run: async (p) => {
-		if (await p.$(".pnr-view.is-narrow")) {
-			await p.click(".pnr-filter-toggle");
-			await p.waitForTimeout(200);
-			await p.evaluate(() => [...document.querySelectorAll(".pnr-seg")].find((b) => b.textContent === "Hide" && b.closest(".pnr-type-row")?.textContent.includes("Call notes")).click());
-		} else {
-			await p.evaluate(() => [...document.querySelectorAll(".pnr-folder-chip")].find((b) => b.textContent.includes("Call notes")).click());
-		}
+		await p.click(".pnr-filter-toggle");
+		await p.waitForTimeout(200);
+		await p.evaluate(() => [...document.querySelectorAll(".pnr-seg")].find((b) => b.textContent === "Hide" && b.closest(".pnr-type-row")?.textContent.includes("Call notes")).click());
 		await p.waitForTimeout(500);
 	} },
 	// A reviewed scrap folded under a daily note still to review.
@@ -321,35 +317,40 @@ const states = [
 		check(await p.evaluate(() => document.querySelector(".pnr-day").matches(".is-clear")), "a day with nothing left is faded");
 	} },
 	{ name: "stream-type", query: "&stream=open", only: (s) => s.device === "desktop", run: async (p) => {
-		await p.evaluate(() => [...document.querySelectorAll(".pnr-type-pill")].find((b) => b.textContent.includes("Media")).click());
+		await p.click(".pnr-filter-toggle");
+		await p.evaluate(() => [...document.querySelectorAll(".pnr-type-row")].find((b) => b.textContent.includes("Media")).querySelectorAll(".pnr-seg")[1].click());
 		await p.waitForTimeout(400);
 		check(await p.evaluate(() => [...document.querySelectorAll(".pnr-day-body .pnr-item")].every((i) => i.dataset.pnrType === "media")), "a type filter shows that type's items only");
 	} },
 	{ name: "stream-switch", query: "", run: async (p) => {
-		const pick = async (t) => {
-			await p.click(".pnr-view-options");
-			await p.evaluate((x) => [...document.querySelectorAll(".menu-item")].find((b) => b.textContent === x).click(), t);
+		// Every change is made in the panel, which stays open.
+		await p.click(".pnr-filter-toggle");
+		const pick = async (t, row = "") => {
+			await p.evaluate(([x, r]) => [...document.querySelectorAll(".pnr-seg")].find((b) => b.textContent === x
+				&& (!r || b.closest(".pnr-type-row")?.firstChild.textContent === r)).click(), [t, row]);
 			await p.waitForTimeout(400);
+			check(await p.isVisible(".pnr-filter-panel"), `the panel stays open after ${t}`);
 		};
-		await pick("Continuous list");
-		check(await p.isVisible(".pnr-stream"), "the menu switches to the list");
-		await pick("Show reviewed");
+		await pick("Continuous");
+		check(await p.isVisible(".pnr-stream"), "the panel switches to the list");
+		await pick("Show", "Reviewed");
 		check(!!(await p.$(".pnr-day.is-reviewed")), "reviewed notes shown");
-		await pick("One note per page");
-		check(!(await p.$(".pnr-stream")) && await p.isVisible(".pnr-masthead") && await p.isVisible(".pnr-actions"), "and back to pages");
-		await pick("Continuous list");
+		await pick("All list items");
+		await pick("One per page");
+		check(!(await p.$(".pnr-stream")) && !!(await p.$(".pnr-masthead")) && !!(await p.$(".pnr-actions")), "and back to pages");
+		await pick("Continuous");
 	} },
 	{ name: "stream-daily", query: "&stream=open", only: (s) => s.width >= 900, run: async (p) => {
 		check(!!(await p.$(".pnr-day.is-band")), "longer notes are listed");
-		await p.evaluate(() => [...document.querySelectorAll(".pnr-chip")].find((b) => b.textContent.startsWith("Daily")).click());
+		await p.click(".pnr-filter-toggle");
+		await p.evaluate(() => [...document.querySelectorAll(".pnr-seg")].find((b) => b.textContent.startsWith("Daily")).click());
 		await p.waitForTimeout(400);
 		check(!(await p.$(".pnr-day.is-band")) && !!(await p.$(".pnr-day")), "the Daily filter leaves them out");
 	} },
 	// One extra folder's notes in the list, picked from the chips or the filter panel, and back.
 	{ name: "stream-folder", query: "&stream=open&garden=1", run: async (p) => {
-		const pick = (t) => p.evaluate((x) => [...document.querySelectorAll(".pnr-chip, .pnr-seg")].find((b) => b.textContent.startsWith(x)).click(), t);
-		const narrow = !!(await p.$(".pnr-view.is-narrow"));
-		if (narrow) await p.click(".pnr-filter-toggle");
+		const pick = (t) => p.evaluate((x) => [...document.querySelectorAll(".pnr-seg")].find((b) => b.textContent.startsWith(x)).click(), t);
+		await p.click(".pnr-filter-toggle");
 		await pick("Inbox");
 		await p.waitForTimeout(400);
 		const paths = () => p.evaluate(() => [...document.querySelectorAll(".pnr-day")].map((d) => d.dataset.path));
@@ -360,13 +361,16 @@ const states = [
 		check((await paths()).every((x) => x.startsWith("Journal/")), "All goes back to the periodic notes");
 		await pick("Inbox");
 		await p.waitForTimeout(400);
-		if (narrow) { await p.click(".pnr-filter-done"); await p.waitForTimeout(200); }
+		await p.click(".pnr-filter-done");
+		await p.waitForTimeout(200);
 		const first = (await paths())[0];
 		for (let i = 0; i < 2; i++) { await p.click(".pnr-day-mark >> nth=0"); await p.waitForTimeout(200); }
 		check(await p.evaluate((x) => window.pnr.notes[x].includes("reviewed: true"), first), "its button marks that note reviewed");
 	} },
 	{ name: "stream-folder-jump", query: "&stream=open", only: (s) => s.width >= 900, run: async (p) => {
-		await p.evaluate(() => [...document.querySelectorAll(".pnr-chip")].find((b) => b.textContent.startsWith("Inbox")).click());
+		await p.click(".pnr-filter-toggle");
+		await p.evaluate(() => [...document.querySelectorAll(".pnr-seg")].find((b) => b.textContent.startsWith("Inbox")).click());
+		await p.click(".pnr-filter-done");
 		await p.waitForTimeout(400);
 		await p.click(".pnr-queue .pnr-row >> nth=-1");
 		await p.waitForTimeout(500);
@@ -376,7 +380,7 @@ const states = [
 				&& document.querySelector(".pnr-row.is-current").dataset.path === last.dataset.path;
 		}), "the last card can be scrolled to");
 	} },
-	{ name: "stream-folder-panel", query: "&stream=open&nofilters=1", run: async (p) => {
+	{ name: "stream-folder-panel", query: "&stream=open", run: async (p) => {
 		await p.click(".pnr-filter-toggle");
 		await p.evaluate(() => [...document.querySelectorAll(".pnr-seg")].find((b) => b.textContent.startsWith("Call notes")).click());
 		await p.waitForTimeout(400);
@@ -384,21 +388,16 @@ const states = [
 	// Some themes pad any pressed button like a full-size one.
 	{ name: "pressed", query: "&stream=open", only: (s) => s.device === "desktop", run: async (p) => {
 		await p.addStyleTag({ content: "button:not(button.clickable-icon):active { padding: 10px 12px 8px; }" });
-		for (const sel of [".pnr-chip", ".pnr-folder-chip", ".pnr-type-pill", ".pnr-day-mark"]) {
+		for (const sel of [".pnr-day-mark", ".pnr-filter-toggle", ".pnr-seg", ".pnr-folder-chip"]) {
+			if (sel === ".pnr-seg") await p.click(".pnr-filter-toggle");
 			const size = async () => { const b = await p.locator(sel).first().boundingBox(); return `${b.width}x${b.height}`; };
 			const was = await size();
 			await p.hover(sel + " >> nth=0");
 			await p.mouse.down();
 			check(await size() === was, `${sel} keeps its size while pressed`);
-			await p.mouse.move(5, 700);
+			await p.mouse.move(500, 5);
 			await p.mouse.up();
 		}
-	} },
-	{ name: "nofilters", query: "&nofilters=1", only: (s) => s.width >= 900, run: async (p) => {
-		check(!(await p.$(".pnr-chips")), "the filters are hidden");
-	} },
-	{ name: "nofilters-open", query: "&nofilters=1&stream=open", only: (s) => s.width >= 900, run: async (p) => {
-		await p.click(".pnr-filter-toggle"); await p.waitForTimeout(300);
 	} },
 	// The week view: each layout, then behaviour that has broken before.
 	{ name: "week-grid", query: "&week=1", run: async (p) => {

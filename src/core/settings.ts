@@ -179,8 +179,6 @@ export interface Settings {
 	streamFolder: string;
 	/** An extra folder's notes in the continuous view: whole, or only their open items. */
 	streamFolderItems: "note" | "open";
-	/** View option: fold the filters at the top away behind the Filter button in wide panes too. */
-	hideFilters: boolean;
 	/** View option: keep the queue beside the page even below queueSideWidth (when there's room). */
 	queuePinned: boolean;
 	/**
@@ -327,7 +325,6 @@ export const DEFAULT_SETTINGS: Settings = {
 	streamItems: "open",
 	streamFolder: "",
 	streamFolderItems: "note",
-	hideFilters: false,
 	showEmblem: true,
 	emblemMaskVar: "--hr-crest-mask",
 	emblemColorVar: "--hr-crest-color",
@@ -376,9 +373,10 @@ export function mergeSettings(saved: Partial<Settings> | null | undefined): Sett
 	if (!saved) return d;
 	const out: Settings = { ...d, ...saved } as Settings;
 	// 0.7.0 had a setting of its own for what is now the Daily filter.
-	const old = out as Settings & { streamDailyOnly?: boolean };
+	const old = out as Settings & { streamDailyOnly?: boolean; hideFilters?: boolean };
 	if (old.streamDailyOnly && out.viewFilter === "all") out.viewFilter = "daily";
 	delete old.streamDailyOnly;
+	delete old.hideFilters;
 	out.kinds = { ...d.kinds };
 	for (const k of KINDS) out.kinds[k] = { ...d.kinds[k], ...(saved.kinds?.[k] ?? {}) };
 	out.other = { ...d.other, ...(saved.other ?? {}) };
