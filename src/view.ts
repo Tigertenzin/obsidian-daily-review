@@ -1852,7 +1852,8 @@ export class ReviewView extends ItemView {
 	private drawDayButton(path: string, day: Day) {
 		const { entry: n } = day;
 		if (day.reviewed) {
-			const back = day.headEl.createEl("button", {
+			const slot = day.headEl.createDiv({ cls: "pnr-day-slot" });
+			const back = slot.createEl("button", {
 				cls: "pnr-day-unmark clickable-icon", attr: { "data-act": "unmark", "aria-label": "Mark unreviewed" },
 			});
 			setIcon(back, "rotate-ccw");
@@ -1861,6 +1862,10 @@ export class ReviewView extends ItemView {
 				this.keptDays.add(path);
 				void this.markUnreviewed();
 			});
+			// Unseen, for its width.
+			const space = slot.createEl("button", { cls: "pnr-btn pnr-mark pnr-day-mark", attr: { "aria-hidden": "true", tabindex: "-1" } });
+			setIcon(space.createSpan({ cls: "pnr-mark-face" }).createSpan(), "check");
+			space.firstElementChild!.createSpan({ cls: "pnr-mark-text", text: "Mark reviewed" });
 			return;
 		}
 		const mark = day.headEl.createEl("button", { cls: "pnr-btn pnr-mark pnr-day-mark", attr: { "data-act": "mark" } });
@@ -1869,11 +1874,11 @@ export class ReviewView extends ItemView {
 			const f = faces.createSpan({ cls: "pnr-mark-face" + (shown ? "" : " is-hidden") });
 			if (!shown) f.setAttr("aria-hidden", "true");
 			setIcon(f.createSpan(), icon);
-			return f.createSpan({ cls: "pnr-mark-text", text });
+			f.createSpan({ cls: "pnr-mark-text", text });
 		};
 		face("check", "Mark reviewed", !day.armed);
-		const confirm = face("check-check", "Confirm", day.armed);
-		if (n.open > 0) confirm.createSpan({ cls: "pnr-mark-count", text: ` (${n.open} open)` });
+		// No count, so every button is the same width. The heading has it.
+		face("check-check", "Confirm", day.armed);
 		if (day.armed && this.armed) {
 			mark.addClass("is-armed");
 			this.addTimer(mark, CONFIRM_MS, this.armed.until - Date.now());

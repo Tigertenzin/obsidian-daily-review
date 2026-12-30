@@ -1241,12 +1241,25 @@
 }
 .pnr-day {
 	--pnr-day-pad: var(--size-4-6);
-	border-bottom: 1px solid var(--background-modifier-border);
+	position: relative;
+	padding-bottom: 1px;
+}
+/* The divider, drawn over the heading: at some zooms its background is rounded over a border. */
+.pnr-view .pnr-day:not(.is-scrap)::after {
+	content: "";
+	position: absolute;
+	z-index: 2;
+	inset: auto 0 0;
+	height: 1px;
+	background-color: var(--background-modifier-border);
+	pointer-events: none;
 }
 /* Room for the last note to reach the top, so the queue can scroll to it. */
 .pnr-day:last-child {
 	min-height: var(--pnr-main-height, 0);
-	border-bottom: none;
+}
+.pnr-view .pnr-day:last-child:not(.is-scrap)::after {
+	display: none;
 }
 .pnr-day-head {
 	position: sticky;
@@ -1315,8 +1328,8 @@
 	background: none;
 }
 .pnr-day.is-scrap {
-	position: relative;
 	min-height: 0;
+	padding-bottom: 0;
 	--pnr-card: color-mix(in srgb, var(--pnr-scrap-color) 9%, var(--background-primary));
 	--pnr-scrap-tint: color-mix(in srgb, var(--pnr-scrap-color) 9%, transparent);
 	background-color: var(--background-primary);
@@ -1328,7 +1341,6 @@
 }
 .pnr-day.is-scrap:last-child {
 	min-height: 0;
-	border-bottom: 1px solid color-mix(in srgb, var(--pnr-scrap-color) 35%, var(--background-modifier-border));
 }
 .pnr-day.is-scrap::after {
 	content: "";
@@ -1365,8 +1377,20 @@
 .pnr-day.is-reviewed .pnr-day-crest {
 	opacity: 0.45;
 }
-.pnr-view .pnr-day-unmark {
+/* As wide as Mark reviewed, so the crests line up. */
+.pnr-day-slot {
 	flex: none;
+	display: grid;
+	align-items: center;
+	justify-items: end;
+}
+.pnr-day-slot > * {
+	grid-area: 1 / 1;
+}
+.pnr-view .pnr-day-slot > .pnr-day-mark {
+	visibility: hidden;
+}
+.pnr-view .pnr-day-unmark {
 	color: var(--text-faint);
 }
 .pnr-view button.pnr-day-mark {
@@ -1438,7 +1462,6 @@
 }
 .pnr-view.is-narrow .pnr-day-mark .pnr-mark-face.is-hidden,
 .pnr-view.is-narrow .pnr-day-mark:not(.is-armed) .pnr-mark-text,
-.pnr-view.is-narrow .pnr-mark-count,
 .pnr-view.is-narrow .pnr-day-head:has(.is-armed) .pnr-day-crest {
 	display: none;
 }
